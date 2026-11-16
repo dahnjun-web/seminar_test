@@ -170,8 +170,8 @@ ck("★ 진도가 비어 있지 않음(자동으로 채워짐)", !!firstVal, { f
     ck("★★ 과목별 교재가 들어감", row && (row.books || {}).문법 === "그래머 인사이드 1", row && row.books);
     ck("담당·PIN·학년도 들어감", row && row.teacher === "이선생" && row.pin === 빈핀2 && row.grade === "중1", row);
 
-    // ★★ 출결PIN 이 겹치면 — 키오스크는 PIN 만으로 학생을 찾습니다. 겹치면 엉뚱한 아이로
-    //   등원되고 **그 집에 등원 카톡이** 갑니다. 아무 표시도 없어서 당일 아침에야 드러나던 자리.
+    // ★★ 출결PIN 은 겹쳐도 등록된다 — 전화 뒷 4자리를 PIN 으로 쓰면 형제·자매는 번호가 같습니다.
+    //   대신 키오스크가 **이름을 고르게** 합니다 (PIN 만으로 아무나 등원시키면 엉뚱한 집에 카톡이 갑니다).
     {
       const code3 = "dup" + String(Date.now()).slice(-5);
       await p2.goto(B + "/students.html", { waitUntil: "networkidle" });
@@ -182,10 +182,24 @@ ck("★ 진도가 비어 있지 않음(자동으로 채워짐)", !!firstVal, { f
       await p2.locator("#bulkText").fill(`겹침학생\t${code3}\t${빈핀2}\t중1\t이선생\t010-4242-4242`);
       await p2.locator("#bulkSave").click(); await p2.waitForTimeout(2000);
       const 재조회 = await (await fetch(`${B}/api/attendance?action=students`)).json();
-      ck("★★ PIN 이 겹치는 학생은 등록을 막는다",
-         !(재조회.students || []).some((x) => x.student_code === code3), dl.slice(0, 2));
-      ck("★★ 막는 말이 한국어로 뜬다", dl.some((m) => /겹|PIN/.test(m) && /[가-힣]/.test(m)), dl.slice(0, 2));
-      // 겹친 걸 **명단 화면이 알려주나** — 노션 이관처럼 다른 길로 들어온 중복까지 잡는 장치.
+      ck("★★ PIN 이 겹치는 학생도 등록된다 (형제·자매)",
+         (재조회.students || []).some((x) => x.student_code === code3), dl.slice(0, 2));
+      // 키오스크: 그 PIN 을 누르면 이름을 고르는 화면이 뜨고, 고른 학생으로 등원된다
+      const pk = await ctx.newPage();
+      await pk.goto(B + "/kiosk.html", { waitUntil: "networkidle" });
+      for (const ch of 빈핀2) await pk.keyboard.press(ch);
+      await pk.waitForSelector("#chooser.on", { timeout: 6000 }).catch(() => {});
+      const 이름들 = await pk.locator("#chooseList button").allInnerTexts().catch(() => []);
+      ck("★★ 키오스크가 같은 PIN 의 학생 이름을 고르게 한다",
+         이름들.some((t) => t.includes("시트학생")) && 이름들.some((t) => t.includes("겹침학생")), 이름들);
+      await pk.locator("#chooseList button", { hasText: "겹침학생" }).click().catch(() => {});
+      await pk.waitForSelector("#overlay.on", { timeout: 6000 }).catch(() => {});
+      ck("★★ 고른 학생으로 등원된다",
+         (await pk.locator("#rName").innerText().catch(() => "")) === "겹침학생"
+         && /등원/.test(await pk.locator("#rAction").innerText().catch(() => "")),
+         await pk.locator("#rcard").innerText().catch(() => ""));
+      await pk.close();
+      // 같은 PIN 을 쓰는 학생을 **명단 화면이 알려주나** — 형제가 아닌데 겹친 것(노션 이관 등)을 눈에 띄게 하는 장치.
       //   ★ 「배너가 안 뜬다」를 박으면 안 됩니다. 앞 단계(노션 이관)가 남긴 학생 때문에
       //     진짜 중복이 있을 수 있고, 그때는 배너가 뜨는 게 **맞습니다.**
       //     그래서 「서버가 말하는 중복과 화면이 일치하나」를 봅니다.

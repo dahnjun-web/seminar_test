@@ -31,7 +31,13 @@ const 치울것={학생:[]};
   ck("둘 다 500 으로 터지지 않는다", a.s!==500 && b.s!==500, {a:a.s,b:b.s});
   const k=await post("/api/attendance",{action:"checkin",pin:"7777"});
   ck("★ 같은 PIN 으로 키오스크를 눌러도 안 터진다", k.s!==500, {s:k.s,e:k.d.error});
-  console.log("     (PIN 이 겹치면 먼저 찾힌 학생이 등원됩니다 — 겹치지 않게 넣어야 합니다)");
+  // 샘플 학생 중에도 같은 PIN 을 쓰는 아이가 있을 수 있어 「정확히 2명」이 아니라 「둘 다 들어 있나」를 봅니다
+  const 후보이름=(k.d.candidates||[]).map(c=>c.name);
+  ck("★ 같은 PIN 이면 이름을 고르게 한다 (둘 다 후보로 나온다)",
+     k.s===200 && k.d.mode==="choose" && 후보이름.includes("검수_중복1") && 후보이름.includes("검수_중복2"), k.d);
+  const 고름=(k.d.candidates||[]).find(c=>c.name==="검수_중복2");
+  const k2=await post("/api/attendance",{action:"checkin",pin:"7777",student_id:고름?.student_id});
+  ck("★ 고른 학생으로 등원된다", k2.s===200 && k2.d.mode==="in" && k2.d.name==="검수_중복2", k2.d);
 }
 
 시작("5-3. 퇴원 학생");

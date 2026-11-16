@@ -12,6 +12,7 @@
 //   POST {action:"delete-student", id}        → 학생 삭제
 //   POST {action:"bulk-students", rows:[...]} → 붙여넣기 일괄 등록
 //   POST {action:"checkin", pin}              → PIN 등원 (키오스크 · 등원 전용, 다시 눌러도 하원 안 됨)
+//        같은 PIN 을 여럿이 쓰면 {mode:"choose", candidates} → {action:"checkin", pin, student_id} 로 다시
 //   POST {action:"checkout", student_id}      → 하원 시각 기록 (화면 버튼은 없음 — 검수·옛 데이터 호환용.
 //                                                평소엔 등원+수업시간이 지나면 현황판이 저절로 하원으로 봄)
 //   POST {action:"save-record", student_id, date, fields} → 데일리 리포트 한 줄 저장
@@ -77,24 +78,12 @@ const okDate = (v) => DATE_RE.test(String(v)) && !isNaN(new Date(`${v}T00:00:00Z
 class BadRequest extends Error {
   constructor(msg) { super(msg); this.status = 400; }
 }
-// ── 출결PIN 이 겹치나 ─────────────────────────────────────────────
-// 왜 막나: 키오스크(`checkin`)는 **PIN 만으로** 학생을 찾습니다. 아이가 등원할 때
-//   학생ID 까지 누르게 하면 번거로워서 그렇게 돼 있습니다. 그래서 PIN 이 겹치면
-//   **엉뚱한 아이로 등원되고 그 집에 등원 카톡이 갑니다** — 아무 표시도 없이.
-//   겹치는 걸 알아챌 방법이 없으니 넣는 자리에서 막습니다.
-async function 핀겹치나(row, 내id) {
-  const pin = String(row.pin || "").trim();
-  if (!pin || row.status === "퇴원") return;   // 퇴원생은 키오스크가 안 찾습니다
-  const 같은핀 = await select("students", `pin=eq.${encodeURIComponent(pin)}&status=eq.재원&select=id,name`);
-  const 남 = 같은핀.filter((x) => String(x.id) !== String(내id || ""));
-  if (남.length) {
-    throw new BadRequest(
-      `출결PIN ${pin} 은 이미 ${남.map((x) => x.name).join("·")} 학생이 쓰고 있어요. ` +
-      `키오스크는 PIN 만으로 학생을 찾기 때문에 겹치면 엉뚱한 학생으로 등원되고 ` +
-      `그 집에 등원 카톡이 갑니다. 다른 번호로 바꿔주세요.`
-    );
-  }
-}
+// ── 출결PIN 은 겹쳐도 됩니다 ───────────────────────────────────────
+// PIN 을 **전화번호 뒷 4자리**로 쓰기 때문에, 형제·자매는 번호가 같은 일이 흔합니다
+//   (가족이 뒷자리를 맞춰 쓰는 집이 많습니다). 그래서 등록할 때 막지 않고,
+//   키오스크(`checkin`)가 같은 PIN 을 쓰는 학생이 여럿이면 **이름을 고르게** 합니다.
+//   예전에는 겹치면 등록을 막았습니다 — 그때는 키오스크가 PIN 만으로 학생을 정해서
+//   엉뚱한 아이로 등원될 수 있었기 때문입니다. 지금은 아이가 직접 자기 이름을 누릅니다.
 
 // ── 「왜 비었나」 ────────────────────────────────────────────────
 // 화면은 「한 명도 없다」만 압니다. **왜** 없는지는 서버만 아는데,
@@ -198,11 +187,9 @@ export default async function handler(req, res) {
     // ── 학생 목록 ──
     if (action === "students") {
       const students = await select("students", `order=name.asc${teacherFilter(req)}`);
-      // ★ 같은 출결PIN 을 쓰는 학생이 있나 — **키오스크가 PIN 만으로 학생을 찾기** 때문에
-      //   겹치면 엉뚱한 아이로 등원되고 그 집에 카톡이 갑니다.
-      //   넣는 자리(save-student·bulk-students)에서도 막지만, **노션 이관**처럼
-      //   다른 길로 들어온 중복은 그걸로 안 걸립니다. 그래서 명단 화면이 띄워줍니다.
-      //   (1·2차 수강생의 노션 PIN 이 샘플 12명의 PIN 과 겹치는 일이 실제로 있습니다)
+      // 같은 출결PIN 을 쓰는 학생 묶음 — 막지는 않고 **명단 화면이 알려만 줍니다.**
+      //   이 학생들은 키오스크에서 PIN 을 누른 뒤 이름을 한 번 더 고릅니다.
+      //   형제가 아닌데 겹쳤다면(샘플 학생과 우연히 같은 번호 등) 여기서 눈에 띕니다.
       const 핀묶음 = {};
       for (const s of students) {
         const p = String(s.pin || "").trim();
@@ -565,7 +552,6 @@ export default async function handler(req, res) {
         status: s.status || "재원",
         schedule: s.schedule || {}, books: s.books || {},
       };
-      await 핀겹치나(row, s.id);
       let saved;
       if (s.id) saved = (await patch("students", `id=eq.${s.id}`, row))[0];
       else saved = (await insert("students", row))[0];
@@ -591,33 +577,31 @@ export default async function handler(req, res) {
           schedule: r.schedule || {}, books: r.books || {},
         }));
       if (!rows.length) return res.status(400).json({ error: "등록할 학생이 없어요." });
-      // ★ 붙여넣은 것들끼리 PIN 이 겹치나 (시트에서 복사하면 흔히 생깁니다)
-      const 핀들 = rows.map((r) => String(r.pin || "").trim()).filter(Boolean);
-      const 겹친 = [...new Set(핀들.filter((p, i) => 핀들.indexOf(p) !== i))];
-      if (겹친.length) {
-        return res.status(400).json({ error:
-          `붙여넣은 명단 안에서 출결PIN 이 겹칩니다: ${겹친.join(", ")}. ` +
-          `키오스크는 PIN 만으로 학생을 찾기 때문에 겹치면 엉뚱한 학생으로 등원됩니다 — 시트에서 고쳐 다시 붙여넣어 주세요.` });
-      }
-      // ★ 이미 있는 학생과 겹치나
-      for (const r of rows) await 핀겹치나(r, null);
+      // PIN 이 겹쳐도 막지 않습니다 (전화 뒷 4자리라 형제는 같습니다 — 키오스크가 이름을 고르게 함)
       const saved = await insert("students", rows);
       return res.status(200).json({ count: saved.length });
     }
 
-    // ── 키오스크: PIN 등원/하원 토글 ──
+    // ── 키오스크: PIN 등원 (등원 전용 · 같은 PIN 이 여럿이면 이름 고르기) ──
     if (action === "checkin") {
       const pin = String(req.body.pin || "").trim();
       if (!pin) return res.status(400).json({ error: "PIN을 입력하세요." });
-      const found = await select("students", `pin=eq.${encodeURIComponent(pin)}&status=eq.재원`);
-      const student = found[0];
-      if (!student) return res.status(404).json({ error: "PIN을 찾을 수 없어요." });
-      // ★ 같은 PIN 을 쓰는 학생이 둘 이상이면 **누가 눌렀는지 알 수 없습니다.**
-      //   아무 쪽으로 처리하면 엉뚱한 집에 등원 카톡이 갑니다 — 멈추고 알립니다.
+      const found = await select("students", `pin=eq.${encodeURIComponent(pin)}&status=eq.재원&order=name.asc`);
+      if (!found.length) return res.status(404).json({ error: "PIN을 찾을 수 없어요." });
+      // ★ 같은 PIN 을 쓰는 학생이 둘 이상이면 (전화 뒷 4자리가 같은 형제 등) **이름을 고르게** 합니다.
+      //   PIN 만으로는 누가 눌렀는지 알 수 없습니다 — 아무 쪽으로 처리하면 엉뚱한 아이가 등원됩니다.
+      //   키오스크가 후보 이름을 보여주고, 고른 학생의 student_id 를 붙여 다시 보냅니다.
+      //   student_id 는 **이 PIN 을 쓰는 학생 중에서만** 받습니다 (다른 학생을 대신 찍을 수 없게).
+      let student = found[0];
       if (found.length > 1) {
-        return res.status(409).json({ error:
-          `이 PIN 을 ${found.map((x) => x.name).join("·")} 학생이 같이 쓰고 있어서 누구인지 알 수 없어요. ` +
-          `학생 관리에서 한 명의 PIN 을 다른 번호로 바꿔주세요.` });
+        const 고른id = String(req.body.student_id || "");
+        student = found.find((x) => String(x.id) === 고른id);
+        if (!student) {
+          return res.status(200).json({
+            mode: "choose",
+            candidates: found.map((x) => ({ student_id: x.id, name: x.name, grade: x.grade })),
+          });
+        }
       }
 
       const row = await ensureTodayRow(student.id, now.date);

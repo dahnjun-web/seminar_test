@@ -501,24 +501,27 @@ if (새id) {
   ck("퇴원하면 명단에서 빠진다", !((await GET("/api/attendance", "action=students")).d.students || []).some((s) => s.id === 새id && s.status === "재원"));
 }
 
-// ★★ PIN 이 겹치면 — 키오스크는 PIN 만으로 아이를 찾습니다.
-//    겹치면 엉뚱한 아이로 등원되고 **그 아이 학부모에게** 등원 카톡이 갑니다.
+// ★★ PIN 이 겹쳐도 등록된다 — 전화 뒷 4자리를 PIN 으로 쓰면 형제·자매는 번호가 같습니다.
+//    대신 키오스크가 **이름을 고르게** 합니다. PIN 만으로 아무나 등원시키면
+//    엉뚱한 아이로 등원되고 그 집에 등원 카톡이 갑니다 — 그건 여전히 안 됩니다.
 {
   const 겹칠PIN = 정시.pin;
   const r = await POST("/api/attendance", { action: "save-student", student: {
     name: "PIN겹침", grade: "중1", phone: "010-9999-9999", status: "재원",   // 가짜 번호 (검수용)
     student_code: "simdup", pin: 겹칠PIN, schedule: { [요일]: "16:00" }, books: 정시.books } });
+  ck(`★★ PIN 이 ${정시.name} 과 같은 학생도 등록된다 (형제·자매)`, r.s === 200 && r.d.student?.id, r.d);
   if (r.s === 200) {
-    ck(`★★ PIN 이 ${정시.name} 과 겹치는 학생 등록을 막는다`, false,
-       `막지 않았습니다 — 등록됨 (PIN ${겹칠PIN})`);
+    const 새 = r.d.student.id;
     const 등 = await POST("/api/attendance", { action: "checkin", pin: 겹칠PIN });
-    ck("★★ 겹친 PIN 으로 누르면 누구인지 못 가린다고 알려준다",
-       등.s >= 400 && /[가-힣]/.test(등.d.error || ""),
-       `키오스크가 「${등.d.name}」 로 처리했습니다 — 누른 사람이 누군지 모르는 채 그 집에 카톡이 갑니다`);
-    await POST("/api/attendance", { action: "delete-student", id: r.d.student?.id });
-  } else {
-    ck(`★★ PIN 이 겹치는 학생 등록을 막는다`, true);
-    ck("막는 말이 한국어다", /[가-힣]/.test(r.d.error || ""), r.d.error);
+    ck("★★ 겹친 PIN 으로 누르면 아무나 등원시키지 않고 이름을 고르게 한다",
+       등.s === 200 && 등.d.mode === "choose", 등.d);
+    const 후보 = (등.d.candidates || []).map((c) => c.name);
+    ck("후보에 두 학생이 다 나온다", 후보.includes(정시.name) && 후보.includes("PIN겹침"), 후보);
+    const 남의id = await POST("/api/attendance", { action: "checkin", pin: 겹칠PIN, student_id: 지각할아이.id });
+    ck("★ 이 PIN 을 안 쓰는 학생의 id 를 붙여도 그 학생으로 처리되지 않는다", 남의id.d.mode === "choose", 남의id.d);
+    const 고름 = await POST("/api/attendance", { action: "checkin", pin: 겹칠PIN, student_id: 새 });
+    ck("★★ 고른 학생으로 등원된다", 고름.s === 200 && 고름.d.mode === "in" && 고름.d.name === "PIN겹침", 고름.d);
+    await POST("/api/attendance", { action: "delete-student", id: 새 });
   }
 }
 
