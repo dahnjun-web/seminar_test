@@ -482,6 +482,34 @@ check("삭제 반영 (1건 남음)", r.body.tasks.length === 1, r.body.tasks);
   check("★ 지난 날짜는 전부 「하원」 (종일 수업중으로 남지 않음)", 지난날?.status === "하원", 지난날?.status);
 }
 
+// ── 같은 PIN(전화 뒷 4자리)을 쓰는 형제 — 등록은 되고, 키오스크는 이름을 고르게 한다 ─────
+//   PIN 만으로 아무나 등원시키면 엉뚱한 아이로 등원되고 그 집에 카톡이 갑니다.
+{
+  const a = await POST(attendance, { action: "save-student", student: { name: "형아이", student_code: "sib01", pin: "0123", teacher: "이선생", schedule: EVERYDAY("17:00") } });
+  const b = await POST(attendance, { action: "save-student", student: { name: "동생아이", student_code: "sib02", pin: "0123", teacher: "이선생", schedule: EVERYDAY("17:00") } });
+  check("★ 같은 PIN 인 형제도 등록된다", a.code === 200 && b.code === 200, [a.body, b.body]);
+  const bulk = await POST(attendance, { action: "bulk-students", rows: [{ name: "쌍둥이1", pin: "8765" }, { name: "쌍둥이2", pin: "8765" }] });
+  check("★ 일괄등록도 같은 PIN 을 막지 않는다", bulk.code === 200 && bulk.body?.count === 2, bulk.body);
+  const list = await GET(attendance, { action: "students" });
+  check("명단이 같은 PIN 묶음을 알려준다", (list.body.pin_dups || []).some((x) => x.pin === "0123" && x.names.length === 2), list.body.pin_dups);
+  const c = await POST(attendance, { action: "checkin", pin: "0123" });
+  check("★ 같은 PIN → 아무도 등원시키지 않고 이름을 고르게 한다",
+        c.code === 200 && c.body?.mode === "choose" && c.body.candidates?.length === 2, c.body);
+  check("후보에는 이름·학년·id 만 실린다 (전화·PIN 안 나감)",
+        (c.body.candidates || []).every((x) => Object.keys(x).sort().join() === "grade,name,student_id"), c.body.candidates);
+  const 형제 = [a.body.student.id, b.body.student.id];
+  check("고르기 전에는 등원 기록이 없다", !T.daily_records.some((x) => 형제.includes(x.student_id) && x.check_in));
+  const wrong = await POST(attendance, { action: "checkin", pin: "0123", student_id: "s1" });
+  check("★ 이 PIN 을 안 쓰는 학생 id 로는 등원되지 않는다", wrong.body?.mode === "choose", wrong.body);
+  const pick = await POST(attendance, { action: "checkin", pin: "0123", student_id: b.body.student.id });
+  check("★ 고른 학생으로 등원된다", pick.code === 200 && pick.body?.mode === "in" && pick.body?.name === "동생아이", pick.body);
+  check("안 고른 형제는 등원 기록이 없다", !T.daily_records.some((x) => x.student_id === a.body.student.id && x.check_in));
+  const again = await POST(attendance, { action: "checkin", pin: "0123", student_id: b.body.student.id });
+  check("고른 학생이 또 누르면 이미 등원", again.body?.mode === "already", again.body);
+  const single = await POST(attendance, { action: "checkin", pin: "1111" });
+  check("PIN 이 하나뿐인 학생은 고르기 없이 바로", ["in", "already", "done"].includes(single.body?.mode), single.body);
+}
+
 console.log(fail ? `\n❌ 실패 ${fail}건` : "\n✅ 전부 통과");
 process.exit(fail ? 1 : 0);
 
