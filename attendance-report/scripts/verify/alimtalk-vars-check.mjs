@@ -87,7 +87,10 @@ const 월 = KST.slice(0, 7);
 
 // 발송 지점을 **하나씩 실제로** 부른다
 const { students } = (await call(attendance, { action: "students" }, "GET")) || { students: [] };
-const stu = (students || []).filter((s) => s.status === "재원")[0];
+// ★ 가나다순 첫 학생을 씁니다 (명단은 이제 등록순이라 [0] 이 달라졌습니다).
+//   여기서 재시 안내를 **실제로 보낸 것으로** 만들기 때문에(=전송), 명단 첫 학생을 쓰면
+//   뒤 단계(browser-check 의 「🔁 재시 안내」 — 첫 카드에서 불통과를 누름)가 보낼 대상이 없어집니다.
+const stu = (students || []).filter((s) => s.status === "재원").sort((a, b) => a.name.localeCompare(b.name))[0];
 if (!stu) { console.log("❌ 샘플 학생이 없습니다 — setup.sql 을 먼저 돌리세요"); process.exit(1); }
 
 // ★ 미등원을 **먼저** — 등원해버리면 미등원 대상이 아니라서 안 나갑니다.

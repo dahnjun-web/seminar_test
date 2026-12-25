@@ -34,6 +34,7 @@ import { kstNow, toMinutes, addMinutes } from "../lib/time.js";
 import { sendAlimtalk, TPL } from "../lib/solapi.js";
 import { tocByBook, advanceProgress, normUnit, linkStatus, tasksForProgress, lastAttendedProgress } from "../lib/progress.js";
 import { isFail, retestQueueValue, needsRetest, retestHint, RETEST_PASS } from "../lib/retest.js";
+import { byRoster } from "../lib/roster.js";
 
 const GRACE = 10;       // 지각 유예(분)
 const LEAVE_SOON = 15;  // "곧 하원" 판단(예상 하원시간 15분 전부터)
@@ -186,7 +187,8 @@ export default async function handler(req, res) {
 
     // ── 학생 목록 ──
     if (action === "students") {
-      const students = await select("students", `order=name.asc${teacherFilter(req)}`);
+      // 명단 순서 = 등록한 순서(학생ID 순 = 구글 시트 순서). 이름순이 아닙니다 — lib/roster.js
+      const students = byRoster(await select("students", `order=name.asc${teacherFilter(req)}`));
       // 같은 출결PIN 을 쓰는 학생 묶음 — 막지는 않고 **명단 화면이 알려만 줍니다.**
       //   이 학생들은 키오스크에서 PIN 을 누른 뒤 이름을 한 번 더 고릅니다.
       //   형제가 아닌데 겹쳤다면(샘플 학생과 우연히 같은 번호 등) 여기서 눈에 띕니다.
@@ -212,7 +214,7 @@ export default async function handler(req, res) {
     if (action === "board") {
       const date = req.query.date || now.date;
       const weekday = date === now.date ? now.weekday : "일월화수목금토"[new Date(date + "T00:00:00Z").getUTCDay()];
-      const students = await select("students", `status=eq.재원&order=name.asc${teacherFilter(req)}`);
+      const students = byRoster(await select("students", `status=eq.재원&order=name.asc${teacherFilter(req)}`));
       const records = await select("daily_records", `date=eq.${date}`);
       const recBy = Object.fromEntries(records.map((r) => [r.student_id, r]));
 
@@ -234,7 +236,15 @@ export default async function handler(req, res) {
           // ★ 하원은 따로 찍지 않습니다 (키오스크 등원 전용 · 하원 버튼 없음).
           //   등원 + 수업시간이 지나면 저절로 「하원」, 그 15분 전부터 「곧 하원」.
           //   지난 날짜는 수업이 끝난 지 오래니 전부 「하원」.
-          const endMin = toMinutes(expectedEnd);
+          //
+          // ★ 끝나는 시각은 **자정을 넘겨도 되돌아가지 않게** 분으로 셉니다.
+          //   expectedEnd 는 화면용 "HH:MM" 이라 22:30 등원 + 120분이 "00:30" 이 됩니다.
+          //   그걸 그대로 비교하면 밤 10시 반에 온 아이가 **등원하자마자 「하원」** 으로 뜹니다
+          //   (22:30 은 00:30 보다 "나중" 이라서). 그래서 등원(분) + 수업(분) 으로 직접 셉니다.
+          //   수업시간이 비어 있으면 언제 끝나는지 모르니 「수업중」 으로 둡니다.
+          const inMin = toMinutes(rec.check_in);
+          const dur = Number(s.class_minutes);
+          const endMin = inMin === null || !(dur > 0) ? null : inMin + dur;
           if (!isToday || (endMin !== null && nowMin >= endMin)) status = "하원";
           else if (endMin !== null && nowMin >= endMin - LEAVE_SOON) status = "곧 하원";
           else status = "수업중";
@@ -283,7 +293,7 @@ export default async function handler(req, res) {
       // 날짜를 먼저 막습니다. 안 막으면 그대로 DB 로 가서 PostgreSQL 원문이 화면에 뜹니다.
       if (!okDate(date)) throw new BadRequest(`날짜가 올바르지 않아요: ${date}`);
       const weekday = date === now.date ? now.weekday : "일월화수목금토"[new Date(date + "T00:00:00Z").getUTCDay()];
-      const students = await select("students", `status=eq.재원&order=name.asc${teacherFilter(req)}`);
+      const students = byRoster(await select("students", `status=eq.재원&order=name.asc${teacherFilter(req)}`));
       let records = await select("daily_records", `date=eq.${date}`);
       let recBy = Object.fromEntries(records.map((r) => [r.student_id, r]));
       const toc = await tocByBook();
@@ -891,7 +901,7 @@ export default async function handler(req, res) {
       if (ranged && (!okDate(f) || !okDate(t2))) {
         return res.status(400).json({ error: `날짜가 올바르지 않아요: ${f} ~ ${t2}` });
       }
-      const students = await select("students", `status=eq.재원&order=name.asc${teacherFilter(req)}`);
+      const students = byRoster(await select("students", `status=eq.재원&order=name.asc${teacherFilter(req)}`));
       const ids = new Set(students.map((s) => s.id));
       const where = ranged
         ? `date=gte.${f}&date=lte.${t2}&order=date.desc,kind.asc`
@@ -903,7 +913,7 @@ export default async function handler(req, res) {
       // 같은 학생 과제가 **한 덩어리로** 보이게 묶어 줍니다.
       //   예전에는 집/학원 으로만 줄을 세워서, 한 아이 과제가 목록 여기저기에
       //   흩어졌습니다(12명 42줄이면 민준이 것이 네 군데에 떨어집니다).
-      //   학생 순서는 위 명단(name.asc)을 그대로 따릅니다 — 화면의 학생 드롭다운과 같은 순서.
+      //   학생 순서는 위 명단(등록한 순서 — lib/roster.js)을 그대로 따릅니다 — 화면의 학생 드롭다운과 같은 순서.
       const rank = Object.fromEntries(students.map((s, i) => [s.id, i]));
       tasks.sort((a, b) =>
         // 기간 조회(과제 이력)는 날짜를 먼저 봅니다 — 최근 것부터 읽는 화면이라서
