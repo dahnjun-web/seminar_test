@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>OMR 시험</title>
+<style>
+  :root { --line:#e5e2da; --ink:#1f2328; --muted:#6b7280; --green:#1f7a70; --bg:#faf9f6; --red:#a8321f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR",sans-serif; }
+  header { padding:16px 20px; border-bottom:1px solid var(--line); background:#fff; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+  h1 { margin:0; font-size:19px; } nav a { font-size:13px; color:var(--muted); text-decoration:none; margin-left:12px; }
+  h2 { margin:0 0 4px; font-size:16px; }
+  main { max-width:1200px; margin:0 auto; padding:20px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  .bar { display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-bottom:10px; }
+  button, a.btn { padding:8px 12px; border:1px solid var(--green); background:var(--green); color:#fff; border-radius:8px; cursor:pointer; font-size:13.5px; font-family:inherit; text-decoration:none; display:inline-block; }
+  button.ghost, a.btn.ghost { background:#fff; color:var(--green); }
+  button.quiet { background:#fff; color:var(--muted); border-color:var(--line); }
+  button:disabled { opacity:.5; cursor:default; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline:2px solid var(--green); outline-offset:2px; }
+  .scroll { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; }
+  th,td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--line); font-size:13.5px; vertical-align:middle; }
+  th { background:#f3f1ec; font-size:12.5px; color:var(--muted); white-space:nowrap; }
+  .small { display:block; font-size:12px; color:var(--muted); }
+  .acts { display:flex; gap:6px; flex-wrap:wrap; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:700; background:#eee; color:#555; white-space:nowrap; }
+  .pill.on { background:#e6f4ec; color:#1d6b3c; } .pill.end { background:#fdecea; color:var(--red); }
+  label { display:block; font-size:13px; font-weight:600; margin:0 0 4px; }
+  input, select, textarea { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font-size:14px; font-family:inherit; background:#fff; }
+  textarea { min-height:70px; font-family:ui-monospace,Menlo,monospace; letter-spacing:2px; }
+  .grid { display:grid; grid-template-columns:2fr 1fr 1fr 1fr; gap:10px; margin-bottom:10px; }
+  @media (max-width:800px) { .grid { grid-template-columns:1fr 1fr; } }
+  .check { display:flex; align-items:center; gap:6px; font-size:13.5px; font-weight:400; } .check input { width:auto; }
+  .msg { min-height:20px; font-size:13.5px; color:var(--red); margin:6px 0; white-space:pre-line; }
+  .msg.ok { color:#1d6b3c; }
+  .muted { color:var(--muted); font-size:13px; }
+  .empty { padding:28px 0; text-align:center; color:var(--muted); }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin:10px 0 14px; }
+  .stat { border:1px solid var(--line); border-radius:10px; padding:10px 12px; } .stat b { display:block; font-size:20px; } .stat span { font-size:12px; color:var(--muted); }
+  @media (max-width:600px) { .stats { grid-template-columns:1fr 1fr; } }
+  .qs { display:grid; grid-template-columns:repeat(auto-fill,minmax(74px,1fr)); gap:6px; }
+  .q { border:1px solid var(--line); border-radius:8px; padding:6px; text-align:center; font-size:12px; }
+  .q b { display:block; font-size:14px; } .q.low { background:#fdecea; border-color:#f3c5bd; } .q.mid { background:#fff6e0; border-color:#f0dca6; }
+  .cells { font-family:ui-monospace,Menlo,monospace; font-size:12.5px; letter-spacing:1px; white-space:nowrap; }
+  .cells i { font-style:normal; color:var(--red); font-weight:700; }
+  td input.ans { width:260px; max-width:60vw; font-family:ui-monospace,Menlo,monospace; letter-spacing:2px; padding:6px 8px; }
+</style>
+<script src="/config.js"></script>
+</head>
+<body>
+<header>
+  <h1><span data-academy></span> 📝 OMR 시험</h1>
+  <nav><a href="/" title="홈으로">🏠 홈</a><a href="/students.html">학생 관리</a><a href="/board.html">현황판</a></nav>
+</header>
+<main>
+  <section class="card" id="form-card">
+    <div class="bar"><h2 id="form-title">새 시험 만들기</h2><button class="quiet" id="form-reset" hidden>새 시험으로</button></div>
+    <p class="muted">시험지는 종이로 풀고, 답만 학생 휴대폰의 OMR 화면에 표시해 냅니다. 내는 즉시 채점됩니다.</p>
+    <form id="form">
+      <div class="grid">
+        <div><label for="f-title">시험 이름</label><input id="f-title" maxlength="80" placeholder="예: 고1 9월 모의고사" required></div>
+        <div><label for="f-n">문항 수</label><input id="f-n" type="number" min="1" max="100" value="20" required></div>
+        <div><label for="f-c">선택지 수</label><select id="f-c"><option value="5">5지선다</option><option value="4">4지선다</option></select></div>
+        <div><label for="f-t">대상</label><select id="f-t"><option value="">전체 학생</option></select></div>
+      </div>
+      <label for="f-a">정답표 <span class="muted" id="f-count"></span></label>
+      <textarea id="f-a" inputmode="numeric" placeholder="1번부터 차례로 정답 번호를 붙여 씁니다. 예: 31425 24153 …  (띄어쓰기·줄바꿈은 무시)"></textarea>
+      <div class="bar" style="margin-top:10px">
+        <label class="check"><input type="checkbox" id="f-show"> 답을 낸 학생에게 정답 번호도 보여 주기</label>
+        <div class="acts"><button type="submit" id="f-save">저장</button></div>
+      </div>
+      <div class="msg" id="form-msg" role="status"></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="bar"><h2>시험 목록</h2><button class="ghost" id="reload">새로 고침</button></div>
+    <div class="msg" id="list-msg" role="status"></div>
+    <div class="scroll"><table><thead><tr><th>시험</th><th>상태</th><th>응시</th><th>평균</th><th>할 일</th></tr></thead><tbody id="list"></tbody></table></div>
+  </section>
+
+  <section class="card" id="res-card" hidden>
+    <div class="bar"><h2 id="res-title">결과</h2><div class="acts"><button class="ghost" id="res-reload">새로 고침</button><button class="quiet" id="res-close">닫기</button></div></div>
+    <div class="stats" id="res-stats"></div>
+    <h2>문항별 정답률</h2>
+    <p class="muted">빨강은 정답률 50% 미만, 노랑은 70% 미만입니다. 아래 작은 글씨는 가장 많이 고른 오답입니다.</p>
+    <div class="qs" id="res-qs"></div>
+    <h2 style="margin-top:18px">학생별</h2>
+    <p class="muted">종이 OMR로 본 학생은 「답 넣기」 칸에 고른 번호를 차례로 적고 저장하면 채점됩니다. 안 고른 문항은 0.</p>
+    <div class="msg" id="res-msg" role="status"></div>
+    <div class="scroll"><table><thead><tr><th>학생</th><th>점수</th><th>맞은 수</th><th>고른 답 (빨강 = 틀림)</th><th>할 일</th></tr></thead><tbody id="res-rows"></tbody></table></div>
+  </section>
+</main>
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); };
+  var editing = null, openId = null, busy = false;
+
+  async function get(q) { var r = await fetch('/api/exam?' + q); var d = await r.json(); if (!r.ok) throw new Error(d.error || '오류가 났어요.'); return d; }
+  async function post(body) {
+    var r = await fetch('/api/exam', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    var d = await r.json(); if (!r.ok) throw new Error(d.error || '오류가 났어요.'); return d;
+  }
+  function say(id, text, ok) { var m = $(id); m.textContent = text || ''; m.className = 'msg' + (ok ? ' ok' : ''); }
+  var digits = function (s) { return String(s || '').replace(/[^0-9]/g, ''); };
+
+  function countAnswers() {
+    var n = Number($('f-n').value) || 0, have = digits($('f-a').value).length;
+    $('f-count').textContent = '(' + have + ' / ' + n + '개 입력' + (have > n ? ' · 넘는 부분은 버립니다' : '') + ')';
+  }
+  $('f-a').addEventListener('input', countAnswers); $('f-n').addEventListener('input', countAnswers);
+
+  function resetForm() {
+    editing = null; $('form').reset(); $('f-n').value = 20; $('form-title').textContent = '새 시험 만들기'; $('form-reset').hidden = true; countAnswers(); say('form-msg', '');
+  }
+  $('form-reset').onclick = resetForm;
+
+  $('form').addEventListener('submit', async function (e) {
+    e.preventDefault(); if (busy) return; busy = true; $('f-save').disabled = true;
+    try {
+      var d = await post({ action: 'save-exam', id: editing ? editing.id : undefined, title: $('f-title').value, num_questions: $('f-n').value, num_choices: $('f-c').value,
+        answers: $('f-a').value, status: editing ? editing.status : '준비', show_answers: $('f-show').checked, target_teacher: $('f-t').value });
+      var note = d.regraded ? ' 이미 낸 ' + d.regraded + '명을 새 정답으로 다시 채점했습니다.' : '';
+      resetForm(); say('form-msg', '저장했습니다.' + note + ' 아래 목록에서 「시험 열기」를 누르면 학생 화면에 나타납니다.', true);
+      await loadList(); if (openId) await loadResults();
+    } catch (err) { say('form-msg', err.message); }
+    busy = false; $('f-save').disabled = false;
+  });
+
+  async function loadTeachers() {
+    try {
+      var r = await fetch('/api/attendance?action=teachers'); var d = await r.json();
+      (d.teachers || []).forEach(function (t) { var o = document.createElement('option'); o.value = t; o.textContent = t + ' 선생님 학생만'; $('f-t').appendChild(o); });
+    } catch (e) { /* 선생님 목록이 없어도 시험은 만들 수 있습니다 */ }
+  }
+
+  var pill = function (s) { return '<span class="pill ' + (s === '진행' ? 'on' : s === '마감' ? 'end' : '') + '">' + (s === '진행' ? '응시 중' : s === '마감' ? '마감' : '준비 중') + '</span>'; };
+
+  async function loadList() {
+    try {
+      var d = await get('action=exams');
+      if (!d.exams.length) { $('list').innerHTML = '<tr><td colspan="5" class="empty">아직 만든 시험이 없습니다. 위에서 시험 이름과 정답표를 넣고 저장하세요.</td></tr>'; return; }
+      $('list').innerHTML = d.exams.map(function (e) {
+        var next = e.status === '준비' ? ['진행', '시험 열기'] : e.status === '진행' ? ['마감', '마감하기'] : ['진행', '다시 열기'];
+        return '<tr><td><b>' + esc(e.title) + '</b><span class="small">' + e.num_questions + '문항 · ' + e.num_choices + '지선다' + (e.target_teacher ? ' · ' + esc(e.target_teacher) + ' 선생님 학생' : '') + '</span></td>'
+          + '<td>' + pill(e.status) + '</td><td>' + e.submitted + '명</td><td>' + (e.average == null ? '-' : e.average + '점') + '</td>'
+          + '<td><div class="acts">'
+          + '<button data-act="status" data-id="' + e.id + '" data-to="' + next[0] + '">' + next[1] + '</button>'
+          + '<button class="ghost" data-act="results" data-id="' + e.id + '">결과 보기</button>'
+          + '<a class="btn ghost" href="/omr.html?id=' + e.id + '" target="_blank" rel="noopener">종이 OMR 인쇄</a>'
+          + '<button class="quiet" data-act="edit" data-id="' + e.id + '">고치기</button>'
+          + '<button class="quiet" data-act="delete" data-id="' + e.id + '" data-title="' + esc(e.title) + '" data-n="' + e.submitted + '">지우기</button>'
+          + '</div></td></tr>';
+      }).join('');
+      say('list-msg', '');
+    } catch (err) { say('list-msg', err.message); }
+  }
+
+  $('list').addEventListener('click', async function (ev) {
+    var b = ev.target.closest('button[data-act]'); if (!b || busy) return;
+    var id = b.dataset.id, act = b.dataset.act;
+    busy = true;
+    try {
+      if (act === 'status') { await post({ action: 'set-status', id: id, status: b.dataset.to }); say('list-msg', b.dataset.to === '진행' ? '시험을 열었습니다. 학생앱에 바로 나타납니다.' : '마감했습니다. 더 낼 수 없습니다.', true); await loadList(); }
+      else if (act === 'results') { openId = id; await loadResults(); $('res-card').scrollIntoView({ behavior: 'smooth' }); }
+      else if (act === 'edit') {
+        var d = await get('action=exam&id=' + id); editing = d.exam;
+        $('f-title').value = editing.title; $('f-n').value = editing.num_questions; $('f-c').value = editing.num_choices; $('f-t').value = editing.target_teacher || '';
+        $('f-a').value = (editing.answers || []).join('').replace(/(.{5})/g, '$1 ').trim(); $('f-show').checked = editing.show_answers;
+        $('form-title').textContent = '시험 고치기: ' + editing.title; $('form-reset').hidden = false; countAnswers();
+        say('form-msg', '정답표를 고쳐 저장하면 이미 낸 학생도 새 정답으로 다시 채점됩니다.', true); $('form-card').scrollIntoView({ behavior: 'smooth' });
+      }
+      else if (act === 'delete') {
+        var n = Number(b.dataset.n);
+        if (confirm('「' + b.dataset.title + '」 시험을 지웁니다.' + (n ? '\n학생 ' + n + '명이 낸 답과 점수도 함께 지워지고 되돌릴 수 없습니다.' : ''))) {
+          await post({ action: 'delete-exam', id: id }); if (openId === id) { openId = null; $('res-card').hidden = true; } await loadList(); say('list-msg', '지웠습니다.', true);
+        }
+      }
+    } catch (err) { say('list-msg', err.message); }
+    busy = false;
+  });
+
+  async function loadResults() {
+    if (!openId) return;
+    try {
+      var d = await get('action=results&id=' + openId), e = d.exam, s = d.summary;
+      $('res-card').hidden = false; $('res-title').textContent = '결과: ' + e.title;
+      var v = function (x) { return x == null ? '-' : x; };
+      $('res-stats').innerHTML = [['응시', s.submitted + ' / ' + s.total + '명'], ['평균', v(s.average)], ['최고', v(s.high)], ['최저', v(s.low)]]
+        .map(function (x) { return '<div class="stat"><b>' + x[1] + '</b><span>' + x[0] + (x[0] !== '응시' ? ' (만점 ' + s.full + ')' : '') + '</span></div>'; }).join('');
+      $('res-qs').innerHTML = d.questions.map(function (q) {
+        var cls = q.rate == null ? '' : q.rate < 50 ? ' low' : q.rate < 70 ? ' mid' : '';
+        return '<div class="q' + cls + '"><span>' + q.no + '번</span><b>' + (q.rate == null ? '-' : q.rate + '%') + '</b><span class="small">' + (q.top_wrong ? (q.top_wrong.choice ? q.top_wrong.choice + '번' : '안 고름') + ' ' + q.top_wrong.count + '명' : '&nbsp;') + '</span></div>';
+      }).join('');
+      $('res-rows').innerHTML = d.rows.length ? d.rows.map(function (r) {
+        var sub = r.submission, who = '<b>' + esc(r.name) + '</b><span class="small">' + esc([r.student_code, r.grade].filter(Boolean).join(' · ')) + '</span>';
+        if (!sub) return '<tr><td>' + who + '</td><td colspan="2" class="muted">아직 안 냄</td>'
+          + '<td><input class="ans" inputmode="numeric" aria-label="' + esc(r.name) + ' 학생이 고른 답" placeholder="종이 답 넣기: 3142…"></td>'
+          + '<td><button class="ghost" data-act="enter" data-sid="' + r.student_id + '">저장</button></td></tr>';
+        var cells = sub.answers.map(function (a, i) { var t = a || '·'; return (a === e.answers[i] ? t : '<i>' + t + '</i>') + ((i + 1) % 5 === 0 ? ' ' : ''); }).join('');
+        return '<tr><td>' + who + '</td><td><b>' + sub.score + '</b></td><td>' + sub.correct + ' / ' + e.num_questions + '<span class="small">' + esc(sub.source) + ' 입력</span></td>'
+          + '<td class="cells">' + cells + '</td><td><button class="quiet" data-act="unsubmit" data-id="' + sub.id + '" data-name="' + esc(r.name) + '">답 지우기</button></td></tr>';
+      }).join('') : '<tr><td colspan="5" class="empty">이 시험의 대상 학생이 없습니다. 학생 관리에서 재원생을 확인하세요.</td></tr>';
+      say('res-msg', '');
+    } catch (err) { say('res-msg', err.message); }
+  }
+
+  $('res-rows').addEventListener('click', async function (ev) {
+    var b = ev.target.closest('button[data-act]'); if (!b || busy) return;
+    busy = true;
+    try {
+      if (b.dataset.act === 'enter') {
+        var raw = digits(b.closest('tr').querySelector('input.ans').value);
+        if (!raw) throw new Error('고른 번호를 차례로 적어 주세요. 예: 31425…');
+        await post({ action: 'submit-for', id: openId, student_id: b.dataset.sid, answers: raw.split('').map(Number) });
+        await loadResults(); await loadList(); say('res-msg', '채점했습니다.', true);
+      } else if (confirm(b.dataset.name + ' 학생이 낸 답을 지웁니다. 지우면 학생이 다시 낼 수 있습니다.')) {
+        await post({ action: 'delete-submission', id: b.dataset.id }); await loadResults(); await loadList(); say('res-msg', '지웠습니다.', true);
+      }
+    } catch (err) { say('res-msg', err.message); }
+    busy = false;
+  });
+  $('reload').onclick = loadList; $('res-reload').onclick = loadResults;
+  $('res-close').onclick = function () { openId = null; $('res-card').hidden = true; };
+
+  countAnswers(); loadTeachers(); loadList();
+</script>
+</body>
+</html>

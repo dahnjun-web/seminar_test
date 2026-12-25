@@ -9,11 +9,15 @@
 //   {action:"login",       code, pin}                 → 학생 확인
 //   {action:"home",        code, pin}                 → 오늘 과제 + 내 진도 + 최근 리포트 + 월말평가서 링크
 //   {action:"toggle-task", code, pin, task_id, done}  → 과제 체크/해제
+//   {action:"exams",       code, pin}                 → 지금 볼 수 있는 OMR 시험 + 내가 낸 시험
+//   {action:"exam-submit", code, pin, exam_id, answers} → 답 내기 (한 번만) → 바로 채점 결과
+//   {action:"exam-result", code, pin, exam_id}        → 내 결과 다시 보기
 //
 // ⚠️ 학생은 '자기 것'만 볼 수 있어야 한다. 아래 모든 조회에 student_id=eq.<본인> 이 붙어 있다.
 //    이 조건을 빼면 다른 학생 기록이 보인다 — 수정할 때 꼭 유지할 것.
 
-import { select, patch, dbConfigured, DbInputError } from "../lib/db.js";
+import { select, patch, insert, dbConfigured, DbInputError } from "../lib/db.js";
+import { grade } from "../lib/exam.js";
 import { kstNow } from "../lib/time.js";
 import { normUnit } from "../lib/progress.js";
 
@@ -112,6 +116,57 @@ export default async function handler(req, res) {
         })),
         reports: reports.map((r) => ({ month: r.month, url: `/parent.html?t=${r.share_token}` })),
       });
+    }
+
+    // ── OMR 시험 ─────────────────────────────────────────────
+    // ★ 정답표는 **답을 내기 전에는 절대** 내려주지 않습니다. 낸 뒤에도 선생님이
+    //   「정답 공개」를 켠 시험만 정답을 보여 줍니다 (아직 안 본 친구에게 답이 퍼지지 않게).
+    const mineOnly = (exam) => !exam.target_teacher || exam.target_teacher === stu.teacher;
+    const resultOf = (exam, sub) => {
+      const g = grade(exam, sub.answers);
+      return {
+        exam_id: exam.id, title: exam.title, num_questions: exam.num_questions, num_choices: exam.num_choices,
+        score: g.score, full: g.full, correct: g.correct, submitted_at: sub.submitted_at,
+        items: g.answers.map((a, i) => ({ no: i + 1, mine: a, ok: g.marks[i], answer: exam.show_answers ? exam.answers[i] : null })),
+        show_answers: exam.show_answers,
+      };
+    };
+
+    if (action === "exams") {
+      const [exams, subs] = await Promise.all([
+        select("exams", "status=neq.준비&order=created_at.desc&limit=30"),
+        select("exam_submissions", `student_id=eq.${stu.id}`),
+      ]);
+      const bySid = new Map(subs.map((s) => [s.exam_id, s]));
+      return res.status(200).json({
+        exams: exams.filter(mineOnly).map((e) => {
+          const sub = bySid.get(e.id);
+          return {
+            id: e.id, title: e.title, num_questions: e.num_questions, num_choices: e.num_choices, status: e.status,
+            done: Boolean(sub), score: sub ? Number(sub.score) : null, full: sub ? grade(e, []).full : null,
+          };
+        // 마감된 시험은 내가 낸 것만 보입니다
+        }).filter((e) => e.status === "진행" || e.done),
+      });
+    }
+
+    if (action === "exam-submit" || action === "exam-result") {
+      const examId = String(req.body?.exam_id || "");
+      const exam = examId ? (await select("exams", `id=eq.${encodeURIComponent(examId)}&limit=1`))[0] : null;
+      if (!exam || exam.status === "준비" || !mineOnly(exam)) return res.status(404).json({ error: "시험을 찾을 수 없어요." });
+      // ★ student_id 조건 — 내 답만 읽습니다
+      const had = (await select("exam_submissions", `exam_id=eq.${exam.id}&student_id=eq.${stu.id}&limit=1`))[0];
+      if (action === "exam-result") {
+        if (!had) return res.status(404).json({ error: "아직 이 시험을 보지 않았어요." });
+        return res.status(200).json({ result: resultOf(exam, had) });
+      }
+      if (had) return res.status(409).json({ error: "이미 답을 냈어요. 다시 봐야 하면 선생님께 말씀드리세요.", result: resultOf(exam, had) });
+      if (exam.status !== "진행") return res.status(400).json({ error: "마감된 시험이에요." });
+      const g = grade(exam, req.body?.answers);
+      const saved = await insert("exam_submissions", {
+        exam_id: exam.id, student_id: stu.id, answers: g.answers, correct: g.correct, score: g.score, source: "학생",
+      });
+      return res.status(200).json({ ok: true, result: resultOf(exam, saved[0]) });
     }
 
     return res.status(400).json({ error: `알 수 없는 action: ${action}` });

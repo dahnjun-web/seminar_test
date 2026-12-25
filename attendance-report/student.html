@@ -65,6 +65,24 @@
 
     .empty { text-align: center; color: #aaa; font-size: 13px; padding: 22px 0; }
 
+    /* OMR 시험 */
+    .exam { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 13px 12px; border: 1.5px solid #eee; border-radius: 11px; margin-bottom: 9px; background: #fff; font: inherit; font-size: 14px; font-weight: 500; text-align: left; cursor: pointer; color: #333; }
+    .exam .go { color: #fff; background: var(--green); border-radius: 7px; padding: 4px 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+    .exam .got { color: var(--green); font-weight: 700; white-space: nowrap; }
+    .orow { display: flex; align-items: center; gap: 6px; padding: 5px 0; }
+    .orow.five { border-bottom: 1px solid #eee; padding-bottom: 10px; margin-bottom: 5px; }
+    .orow .no { width: 30px; font-size: 13px; font-weight: 700; color: #666; text-align: right; padding-right: 6px; flex-shrink: 0; }
+    .orow button { flex: 1; height: 42px; max-width: 58px; border: 1.5px solid #c9d3d1; border-radius: 21px; background: #fff; font: inherit; font-size: 15px; font-weight: 600; color: #5c6b69; cursor: pointer; }
+    .orow button.on { background: #222; border-color: #222; color: #fff; }
+    .orow.miss .no { color: #c0392b; }
+    .score { text-align: center; padding: 14px 0 6px; }
+    .score b { display: block; font-size: 44px; color: var(--green); line-height: 1.1; }
+    .score span { font-size: 13px; color: #777; }
+    .marks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 14px 0 18px; }
+    .mk { border-radius: 9px; padding: 7px 2px; text-align: center; font-size: 11px; background: #e9f6ef; color: #1d6b3c; }
+    .mk.x { background: #fdecea; color: #c0392b; }
+    .mk b { display: block; font-size: 15px; }
+
     /* 로그인 */
     .login { background: #fff; border-radius: 16px; padding: 30px 24px; margin-top: 44px; box-shadow: 0 4px 20px rgba(0,0,0,.07); text-align: center; }
     .login .ic { font-size: 42px; margin-bottom: 10px; }
@@ -103,8 +121,37 @@
       <div class="err" id="err"></div>
     </div>
 
+    <!-- OMR 답안 표시 화면 -->
+    <div id="omr" style="display:none">
+      <div class="card">
+        <h2>📝 <span id="omrTitle"></span></h2>
+        <div class="hint" id="omrHint"></div>
+        <div id="omrRows"></div>
+        <div class="err" id="omrErr"></div>
+        <button class="btn" id="omrSubmit" onclick="submitOmr()">답안 내기</button>
+        <button class="logout" onclick="closeOmr()">나가기 (표시한 답은 이 폰에 남아요)</button>
+      </div>
+    </div>
+
+    <!-- OMR 결과 화면 -->
+    <div id="omrResult" style="display:none">
+      <div class="card">
+        <h2>📝 <span id="resTitle"></span></h2>
+        <div class="score"><b id="resScore"></b><span id="resSub"></span></div>
+        <div class="hint" id="resHint"></div>
+        <div class="marks" id="resMarks"></div>
+        <button class="btn" onclick="closeOmr()">돌아가기</button>
+      </div>
+    </div>
+
     <!-- 홈 -->
     <div id="home" style="display:none">
+      <div class="card" id="examCard" style="display:none">
+        <h2>📝 OMR 시험</h2>
+        <div class="hint">시험지는 종이로 풀고, 답만 여기에 표시해서 내면 바로 채점돼요.</div>
+        <div id="exams"></div>
+      </div>
+
       <div class="card">
         <h2>✅ 오늘 할 일</h2>
         <div class="hint" id="taskHint">탭하면 체크돼요. 선생님 화면에 바로 보입니다. <b>🏠 집에서 할 것</b>부터 하면 돼요.</div>
@@ -178,7 +225,87 @@
     await load();
   }
 
+  // ── OMR 시험 ──────────────────────────────────────────
+  var omr = null;   // 지금 표시하고 있는 시험 { exam, answers }
+  function draftKey(id) { return 'omrDraft:' + me.id + ':' + id; }
+
+  async function loadExams() {
+    try {
+      var d = await api('exams');
+      $('examCard').style.display = d.exams.length ? '' : 'none';
+      $('exams').innerHTML = d.exams.map(function (e) {
+        var right = e.done ? '<span class="got">' + e.score + '점</span>' : '<span class="go">답 표시하기</span>';
+        return '<button class="exam" onclick="' + (e.done ? 'showResult' : 'openOmr') + '(\'' + e.id + '\')"><span>' + esc(e.title)
+          + ' <span style="color:#999;font-size:12px">' + e.num_questions + '문항</span></span>' + right + '</button>';
+      }).join('');
+      window._exams = d.exams;
+    } catch (e) { $('examCard').style.display = 'none'; }   // 시험 기능이 아직 준비되지 않은 학원에서도 홈은 그대로 보입니다
+  }
+
+  function show(id) { ['home', 'omr', 'omrResult'].forEach(function (x) { $(x).style.display = x === id ? '' : 'none'; }); window.scrollTo(0, 0); }
+
+  function openOmr(id) {
+    var e = (window._exams || []).filter(function (x) { return x.id === id; })[0]; if (!e) return;
+    var saved = []; try { saved = JSON.parse(localStorage.getItem(draftKey(id)) || '[]'); } catch (err) {}
+    omr = { exam: e, answers: Array.from({ length: e.num_questions }, function (_, i) { return Number(saved[i]) || 0; }) };
+    $('omrTitle').textContent = e.title; $('omrErr').textContent = '';
+    drawOmr(); show('omr');
+  }
+
+  function drawOmr() {
+    var e = omr.exam, html = '';
+    for (var i = 0; i < e.num_questions; i++) {
+      var b = '';
+      for (var c = 1; c <= e.num_choices; c++) b += '<button type="button" class="' + (omr.answers[i] === c ? 'on' : '') + '" aria-pressed="' + (omr.answers[i] === c) + '" aria-label="' + (i + 1) + '번 문항 ' + c + '번" onclick="pick(' + i + ',' + c + ')">' + c + '</button>';
+      html += '<div class="orow' + ((i + 1) % 5 === 0 && i + 1 < e.num_questions ? ' five' : '') + '" id="orow' + i + '"><span class="no">' + (i + 1) + '</span>' + b + '</div>';
+    }
+    $('omrRows').innerHTML = html; omrHint();
+  }
+  function omrHint() {
+    var n = omr.answers.filter(Boolean).length;
+    $('omrHint').textContent = omr.exam.num_questions + '문항 중 ' + n + '문항 표시함 · 같은 번호를 다시 누르면 지워져요. 내고 나면 고칠 수 없어요.';
+  }
+  function pick(i, c) {
+    omr.answers[i] = omr.answers[i] === c ? 0 : c;
+    localStorage.setItem(draftKey(omr.exam.id), JSON.stringify(omr.answers));
+    var btns = $('orow' + i).querySelectorAll('button');
+    for (var k = 0; k < btns.length; k++) { var on = omr.answers[i] === k + 1; btns[k].className = on ? 'on' : ''; btns[k].setAttribute('aria-pressed', on); }
+    $('orow' + i).classList.remove('miss'); omrHint();
+  }
+
+  async function submitOmr() {
+    var blank = []; omr.answers.forEach(function (a, i) { if (!a) blank.push(i + 1); });
+    document.querySelectorAll('.orow.miss').forEach(function (r) { r.classList.remove('miss'); });
+    if (blank.length) {
+      blank.forEach(function (n) { $('orow' + (n - 1)).classList.add('miss'); });
+      if (!confirm('표시하지 않은 문항이 ' + blank.length + '개 있어요 (' + blank.slice(0, 8).join(', ') + (blank.length > 8 ? ' …' : '') + '번).\n그대로 내면 틀린 것으로 채점돼요. 낼까요?')) { $('orow' + (blank[0] - 1)).scrollIntoView({ block: 'center' }); return; }
+    } else if (!confirm('답안을 냅니다. 내고 나면 고칠 수 없어요.')) return;
+    $('omrSubmit').disabled = true;
+    try {
+      var d = await api('exam-submit', { exam_id: omr.exam.id, answers: omr.answers });
+      localStorage.removeItem(draftKey(omr.exam.id)); renderResult(d.result);
+    } catch (e) { $('omrErr').textContent = e.message; }
+    $('omrSubmit').disabled = false;
+  }
+
+  async function showResult(id) {
+    try { var d = await api('exam-result', { exam_id: id }); renderResult(d.result); } catch (e) { toast(e.message); }
+  }
+  function renderResult(r) {
+    $('resTitle').textContent = r.title;
+    $('resScore').textContent = r.score + '점';
+    $('resSub').textContent = r.num_questions + '문항 중 ' + r.correct + '문항 맞음 · 만점 ' + r.full + '점';
+    var wrong = r.items.filter(function (x) { return !x.ok; }).length;
+    $('resHint').textContent = wrong ? '빨간 칸이 틀린 문항이에요. 시험지에서 그 문항을 다시 풀어 보세요.' + (r.show_answers ? ' 화살표 뒤가 정답이에요.' : '') : '전부 맞았어요! 👏';
+    $('resMarks').innerHTML = r.items.map(function (x) {
+      return '<div class="mk' + (x.ok ? '' : ' x') + '">' + x.no + '번<b>' + (x.ok ? '○' : '✕') + '</b>' + (x.mine || '-') + (!x.ok && x.answer ? ' → ' + x.answer : '') + '</div>';
+    }).join('');
+    show('omrResult');
+  }
+  async function closeOmr() { omr = null; show('home'); await loadExams(); }
+
   async function load() {
+    loadExams();
     var d = await api('home');
     me = d.me;
     renderTasks(d.tasks);

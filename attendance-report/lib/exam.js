@@ -1,0 +1,86 @@
+// OMR 시험의 규칙 한 곳 — 정답표 다듬기 · 채점 · 문항별 통계.
+//   선생님 API(api/exam.js)와 학생 API(api/student.js)가 **같은 채점**을 쓰도록 여기에 둡니다.
+//
+// 답은 전부 **1부터 시작하는 번호**입니다 (① = 1). 안 고른 문항은 0.
+// 배점을 안 넣으면 모든 문항이 같은 점수이고 만점은 100점입니다.
+
+export const MAX_QUESTIONS = 100;   // 한 시험의 문항 수 상한
+export const STATUSES = ["준비", "진행", "마감"];   // 준비 = 학생에게 안 보임 · 진행 = 응시 가능 · 마감 = 더 못 냄
+
+// "31425 2413…" 처럼 붙여넣은 글이나 배열을 → [3,1,4,2,5,…] 로. 숫자 아닌 글자는 버립니다.
+export function parseAnswers(v) {
+  if (Array.isArray(v)) return v.map((x) => Number(x) || 0);
+  return String(v || "").replace(/[^0-9]/g, "").split("").map(Number);
+}
+
+// 시험 입력을 저장할 꼴로 다듬는다. 잘못이 있으면 { error } 로 돌려준다 (한국어).
+export function cleanExam(b) {
+  const title = String(b?.title || "").trim().slice(0, 80);
+  if (!title) return { error: "시험 이름을 적어 주세요." };
+  const n = Math.floor(Number(b?.num_questions));
+  if (!(n >= 1 && n <= MAX_QUESTIONS)) return { error: `문항 수는 1~${MAX_QUESTIONS} 사이로 넣어 주세요.` };
+  const choices = Math.floor(Number(b?.num_choices || 5));
+  if (!(choices >= 2 && choices <= 5)) return { error: "선택지 수는 2~5 사이로 넣어 주세요." };
+  const answers = parseAnswers(b?.answers).slice(0, n);
+  while (answers.length < n) answers.push(0);
+  const 빈칸 = answers.map((a, i) => (a >= 1 && a <= choices ? 0 : i + 1)).filter(Boolean);
+  const status = STATUSES.includes(b?.status) ? b.status : "준비";
+  // 정답이 덜 들어간 시험을 열면 그 문항은 전원 오답이 됩니다 — 열기 전에 막습니다
+  if (status !== "준비" && 빈칸.length) return { error: `정답이 비었거나 범위를 벗어난 문항이 있습니다: ${빈칸.slice(0, 10).join(", ")}번${빈칸.length > 10 ? " …" : ""}` };
+  let points = Array.isArray(b?.points) ? b.points.map((x) => Number(x) || 0).slice(0, n) : [];
+  if (points.length && (points.length !== n || points.some((p) => p <= 0))) return { error: "배점은 문항 수만큼, 모두 0보다 크게 넣어 주세요. 비워 두면 100점 만점으로 고르게 나눕니다." };
+  return {
+    exam: {
+      title, num_questions: n, num_choices: choices, answers, points, status,
+      show_answers: Boolean(b?.show_answers),
+      target_teacher: String(b?.target_teacher || "").trim() || null,
+    },
+  };
+}
+
+// 채점. marks[i] = true(맞음) / false(틀림 · 안 고름).
+export function grade(exam, raw) {
+  const n = exam.num_questions, key = exam.answers || [], pts = exam.points || [];
+  const answers = parseAnswersArray(raw, n, exam.num_choices);
+  const marks = answers.map((a, i) => a !== 0 && a === key[i]);
+  const correct = marks.filter(Boolean).length;
+  let score, full;
+  if (pts.length === n) {
+    full = pts.reduce((s, p) => s + p, 0);
+    score = marks.reduce((s, ok, i) => s + (ok ? pts[i] : 0), 0);
+  } else {
+    full = 100;
+    score = (correct / n) * 100;
+  }
+  const r1 = (x) => Math.round(x * 10) / 10;
+  return { answers, marks, correct, score: r1(score), full: r1(full) };
+}
+
+// 학생이 낸 답: 배열이어야 하고, 범위를 벗어난 값은 '안 고름(0)' 으로 봅니다.
+function parseAnswersArray(raw, n, choices) {
+  const a = Array.isArray(raw) ? raw : [];
+  return Array.from({ length: n }, (_, i) => {
+    const v = Math.floor(Number(a[i]));
+    return v >= 1 && v <= choices ? v : 0;
+  });
+}
+
+// 문항별 통계 — 정답률과, 가장 많이 고른 오답.
+export function questionStats(exam, submissions) {
+  const n = exam.num_questions, key = exam.answers || [];
+  return Array.from({ length: n }, (_, i) => {
+    const picks = {};
+    let right = 0;
+    for (const s of submissions) {
+      const a = (s.answers || [])[i] || 0;
+      if (a === key[i]) right++;
+      else picks[a] = (picks[a] || 0) + 1;
+    }
+    const top = Object.entries(picks).sort((x, y) => y[1] - x[1])[0];
+    return {
+      no: i + 1, answer: key[i],
+      rate: submissions.length ? Math.round((right / submissions.length) * 100) : null,
+      top_wrong: top ? { choice: Number(top[0]), count: top[1] } : null,
+    };
+  });
+}

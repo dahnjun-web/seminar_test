@@ -115,7 +115,7 @@ const 칸고치기 = {
   distributed:   { sql: "alter table textbooks add column if not exists distributed int not null default 0;", file: "migrate_daily_report.sql" },
 };
 // 표가 통째로 없을 때 돌릴 파일
-const 표고치기 = { tasks: "migrate_tasks.sql" };
+const 표고치기 = { tasks: "migrate_tasks.sql", exams: "migrate_exams.sql", exam_submissions: "migrate_exams.sql" };
 
 function friendlyDbError(op, table, status, text) {
   const t = String(text || "");

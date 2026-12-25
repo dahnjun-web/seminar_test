@@ -7,6 +7,8 @@
 -- ⚠️ 실제 학생 이름·전화번호는 넣지 마세요. 아래 샘플은 전부 가짜입니다.
 -- ============================================================
 
+drop table if exists exam_submissions cascade;
+drop table if exists exams cascade;
 drop table if exists tasks cascade;
 drop table if exists monthly_reports cascade;
 drop table if exists monthly_comments cascade;
@@ -118,6 +120,40 @@ create table tasks (
   auto       boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+-- ── 시험 (선생님이 만든다 · exams.html) ───────────────────
+create table if not exists exams (
+  id             uuid primary key default gen_random_uuid(),
+  title          text not null,                       -- 시험 이름 (예: 고1 9월 모의고사)
+  num_questions  int  not null check (num_questions between 1 and 100),
+  num_choices    int  not null default 5 check (num_choices between 2 and 5),
+  answers        jsonb not null default '[]'::jsonb,  -- 정답표 [3,1,4,…] (1부터 · 0 = 아직 안 넣음)
+  points         jsonb not null default '[]'::jsonb,  -- 문항별 배점. 비우면 100점 만점으로 고르게
+  status         text not null default '준비' check (status in ('준비','진행','마감')),
+  show_answers   boolean not null default false,      -- 낸 학생에게 정답 번호까지 보여줄지
+  target_teacher text,                                -- 이 선생님 학생에게만 (비우면 전체)
+  created_at     timestamptz not null default now()
+);
+
+-- ── 낸 답 (학생이 폰으로 내거나, 종이 답안을 선생님이 넣는다) ──
+create table if not exists exam_submissions (
+  id           uuid primary key default gen_random_uuid(),
+  exam_id      uuid not null references exams(id) on delete cascade,
+  student_id   uuid not null references students(id) on delete cascade,
+  answers      jsonb not null default '[]'::jsonb,    -- 고른 번호 [3,0,4,…] (0 = 안 고름)
+  correct      int  not null default 0,               -- 맞은 문항 수
+  score        numeric(6,1) not null default 0,       -- 점수
+  source       text not null default '학생',           -- 학생 / 선생님 / 사진
+  submitted_at timestamptz not null default now(),
+  unique (exam_id, student_id)                        -- 한 시험에 한 번
+);
+
+create index if not exists exam_submissions_exam_idx    on exam_submissions (exam_id);
+create index if not exists exam_submissions_student_idx on exam_submissions (student_id);
+
+alter table exams            enable row level security;
+alter table exam_submissions enable row level security;
+
 
 create index on daily_records (date);
 create index on daily_records (student_id, date);

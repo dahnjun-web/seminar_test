@@ -13,6 +13,11 @@
 - **학생 카드** `student_card.html`+`api/attendance.js`(`student-history`) — 한 학생의 지난 진도·테스트·과제를 1주/1달/3달로 (과목별 흐름 + 날짜별 표)
 - (받침) 키오스크 PIN 등원(등원 전용 · 하원은 안 찍음 · **PIN 은 겹쳐도 됨** — 같은 PIN 이 여럿이면 이름 고르기) / 교재 목차 → 진도 자동 전환 / 새벽 cron 행 생성
 
+- **OMR 시험** `exams.html`(선생님)+`omr.html`(인쇄용 답안지)+`student.html` 의 OMR 화면 — 시험지는 종이로 풀고 답만 폰에 표시해 내면 바로 채점됩니다.
+  선생님 API 는 `api/exam.js`, 학생 쪽은 `api/student.js` 의 `exams`·`exam-submit`·`exam-result`. **채점 규칙은 `lib/exam.js` 한 곳.**
+  표는 `exams`·`exam_submissions` (`sql/migrate_exams.sql`). 정답표는 **답을 내기 전에는 학생에게 내려주지 않고**, 낸 뒤에도 「정답 공개」를 켠 시험만 보여 줍니다.
+  한 시험은 한 번만 냅니다 (다시 보게 하려면 선생님이 결과 화면에서 그 학생의 답을 지움). 종이 OMR 로 본 학생은 결과 화면의 「답 넣기」로 넣습니다.
+  고친 뒤 점검: `node scripts/verify/exam-unit.mjs`.
 - **레벨테스트** `leveltest.html`+`api/leveltest.js` — 따로 떠 있는 레벨테스트 앱의 **선생님 화면만** 여기로 옮긴 것.
   신청 확인 · 학생 추가 · 응시 코드 발급 · **응시 링크·결과지를 학부모에게 문자로 바로**(솔라피 일반 문자, `lib/solapi.js` 의 `sendSms`).
   환경변수 `LT_BASE_URL`(레벨테스트 앱 주소)·`LT_ADMIN_KEY`(그 앱의 선생님 열쇠)가 없으면 화면이 "연결되지 않았습니다" 라고만 합니다.

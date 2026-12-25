@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>OMR 답안지</title>
+<style>
+  @page { size:A4; margin:0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#eceae4; color:#111; font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif; }
+  .tools { padding:12px; text-align:center; font-size:14px; }
+  .tools button { padding:9px 16px; border:0; border-radius:8px; background:#1a4480; color:#fff; font-size:14px; cursor:pointer; font-family:inherit; }
+  .sheet { position:relative; width:210mm; height:297mm; margin:0 auto 20px; background:#fff; padding:16mm 14mm 14mm; }
+  /* 네 모서리의 검은 네모 — 사진으로 찍었을 때 답안지의 기울기를 잡는 기준점 */
+  .mark { position:absolute; width:7mm; height:7mm; background:#000; }
+  .mark.tl { top:8mm; left:8mm; } .mark.tr { top:8mm; right:8mm; } .mark.bl { bottom:8mm; left:8mm; } .mark.br { bottom:8mm; right:8mm; }
+  .head { display:flex; justify-content:space-between; align-items:flex-end; border-bottom:2px solid #1a4480; padding-bottom:3mm; margin:4mm 0 5mm; }
+  .head h1 { margin:0; font-size:17pt; color:#1a4480; } .head span { font-size:10pt; color:#444; }
+  .info { display:grid; grid-template-columns:2fr 1fr 1.4fr; gap:4mm; margin-bottom:5mm; }
+  .box { border:1px solid #1a4480; border-radius:2mm; height:13mm; padding:1.5mm 2.5mm; font-size:8.5pt; color:#1a4480; }
+  .note { font-size:8.5pt; color:#333; margin-bottom:5mm; line-height:1.6; }
+  .cols { display:flex; gap:6mm; align-items:flex-start; }
+  .col { border:1px solid #1a4480; border-radius:2mm; overflow:hidden; }
+  .col .th { display:flex; background:#1a4480; color:#fff; font-size:8.5pt; font-weight:700; height:6mm; align-items:center; }
+  .col .th b { width:10mm; text-align:center; } .col .th span { flex:1; text-align:center; }
+  .row { display:flex; align-items:center; height:7.4mm; }
+  .row.gap { border-bottom:1px solid #9fb2d0; }
+  .row b { width:10mm; text-align:center; font-size:9.5pt; }
+  .row i { display:inline-flex; width:4.2mm; height:6mm; margin:0 1.5mm; border:1px solid #1a4480; border-radius:50%; font-style:normal; font-size:7pt; color:#1a4480; align-items:center; justify-content:center; }
+  .foot { position:absolute; left:0; right:0; bottom:9mm; text-align:center; font-size:8pt; letter-spacing:2px; color:#1a4480; font-weight:700; }
+  .err { padding:40px; text-align:center; }
+  @media print { body { background:#fff; } .tools { display:none; } .sheet { margin:0; } }
+</style>
+</head>
+<body>
+<div class="tools"><button onclick="window.print()">인쇄하기</button> &nbsp;A4 · 여백 없음 · 배율 100%로 인쇄하세요.</div>
+<div id="root"></div>
+<script>
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); };
+  (async function () {
+    var root = document.getElementById('root');
+    try {
+      var id = new URLSearchParams(location.search).get('id') || '';
+      var r = await fetch('/api/exam?action=sheet&id=' + encodeURIComponent(id)); var d = await r.json();
+      if (!r.ok) throw new Error(d.error || '시험을 찾을 수 없어요.');
+      var e = d.exam, per = 25, cols = '';
+      document.title = 'OMR 답안지 · ' + e.title;
+      for (var s = 0; s < e.num_questions; s += per) {
+        var rows = '';
+        for (var q = s + 1; q <= Math.min(s + per, e.num_questions); q++) {
+          var bubbles = ''; for (var c = 1; c <= e.num_choices; c++) bubbles += '<i>' + c + '</i>';
+          rows += '<div class="row' + (q % 5 === 0 && q !== Math.min(s + per, e.num_questions) ? ' gap' : '') + '"><b>' + q + '</b>' + bubbles + '</div>';
+        }
+        cols += '<div class="col"><div class="th"><b>문번</b><span>답 란</span></div>' + rows + '</div>';
+      }
+      root.innerHTML = '<div class="sheet"><div class="mark tl"></div><div class="mark tr"></div><div class="mark bl"></div><div class="mark br"></div>'
+        + '<div class="head"><h1>' + esc(e.title) + '</h1><span>OMR 답안지 · ' + e.num_questions + '문항</span></div>'
+        + '<div class="info"><div class="box">이름</div><div class="box">학년</div><div class="box">학생ID</div></div>'
+        + '<div class="note">· 검은색 컴퓨터용 사인펜이나 볼펜으로, 한 문항에 하나만 타원 안을 꽉 채워 칠합니다.<br>· 고칠 때는 잘못 칠한 칸에 X 표를 하고 새 번호를 칠합니다. 네 모서리의 검은 네모에는 아무것도 쓰지 않습니다.</div>'
+        + '<div class="cols">' + cols + '</div><div class="foot">BEN TEACHER</div></div>';
+    } catch (err) { root.innerHTML = '<p class="err">' + esc(err.message) + '</p>'; }
+  })();
+</script>
+</body>
+</html>
