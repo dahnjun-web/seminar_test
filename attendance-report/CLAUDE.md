@@ -17,7 +17,9 @@
   선생님 API 는 `api/exam.js`, 학생 쪽은 `api/student.js` 의 `exams`·`exam-submit`·`exam-result`. **채점 규칙은 `lib/exam.js` 한 곳.**
   표는 `exams`·`exam_submissions` (`sql/migrate_exams.sql`). 정답표는 **답을 내기 전에는 학생에게 내려주지 않고**, 낸 뒤에도 「정답 공개」를 켠 시험만 보여 줍니다.
   한 시험은 한 번만 냅니다 (다시 보게 하려면 선생님이 결과 화면에서 그 학생의 답을 지움). 종이 OMR 로 본 학생은 결과 화면의 「답 넣기」로 넣습니다.
-  고친 뒤 점검: `node scripts/verify/exam-unit.mjs`.
+  **시험지 사진으로 만들기**: `exams.html` 에서 사진을 올리면 `api/exam-scan.js`→`lib/scan.js` 가 장마다 Claude(`SCAN_MODEL`)에게 보여 문항 수와 정답 초안을 채웁니다.
+  정답표 사진이면 그대로 읽고, 문제지면 AI가 풉니다. **AI가 푼 정답은 틀릴 수 있어서** 초안만 채우고 저장·열기는 선생님이 합니다. 사진은 저장하지 않습니다. 장당 API 요금이 듭니다.
+  고친 뒤 점검: `node scripts/verify/exam-unit.mjs` · `node scripts/verify/scan-unit.mjs` (둘 다 진짜 Claude 를 부르지 않습니다).
 - **레벨테스트** `leveltest.html`+`api/leveltest.js` — 따로 떠 있는 레벨테스트 앱의 **선생님 화면만** 여기로 옮긴 것.
   신청 확인 · 학생 추가 · 응시 코드 발급 · **응시 링크·결과지를 학부모에게 문자로 바로**(솔라피 일반 문자, `lib/solapi.js` 의 `sendSms`).
   환경변수 `LT_BASE_URL`(레벨테스트 앱 주소)·`LT_ADMIN_KEY`(그 앱의 선생님 열쇠)가 없으면 화면이 "연결되지 않았습니다" 라고만 합니다.

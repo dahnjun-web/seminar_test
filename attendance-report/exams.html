@@ -45,6 +45,9 @@
   .qs { display:grid; grid-template-columns:repeat(auto-fill,minmax(74px,1fr)); gap:6px; }
   .q { border:1px solid var(--line); border-radius:8px; padding:6px; text-align:center; font-size:12px; }
   .q b { display:block; font-size:14px; } .q.low { background:#fdecea; border-color:#f3c5bd; } .q.mid { background:#fff6e0; border-color:#f0dca6; }
+  .scan { border:1px dashed #b9c9c6; background:#f6faf9; border-radius:10px; padding:12px; margin:10px 0 14px; }
+  .scan label.btn { margin:0; font-weight:400; }
+  .warn { border:1px solid #f0dca6; background:#fff6e0; border-radius:8px; padding:10px 12px; font-size:13.5px; line-height:1.6; white-space:pre-line; }
   .cells { font-family:ui-monospace,Menlo,monospace; font-size:12.5px; letter-spacing:1px; white-space:nowrap; }
   .cells i { font-style:normal; color:var(--red); font-weight:700; }
   td input.ans { width:260px; max-width:60vw; font-family:ui-monospace,Menlo,monospace; letter-spacing:2px; padding:6px 8px; }
@@ -60,6 +63,15 @@
   <section class="card" id="form-card">
     <div class="bar"><h2 id="form-title">새 시험 만들기</h2><button class="quiet" id="form-reset" hidden>새 시험으로</button></div>
     <p class="muted">시험지는 종이로 풀고, 답만 학생 휴대폰의 OMR 화면에 표시해 냅니다. 내는 즉시 채점됩니다.</p>
+    <div class="scan">
+      <div class="bar" style="margin:0">
+        <div><b>📷 시험지 사진으로 만들기</b><span class="small">시험지를 한 쪽씩 찍어 올리면 문항 수와 정답을 AI가 채워 줍니다. 정답표(답지) 사진을 올리면 그대로 읽습니다.</span></div>
+        <label class="btn ghost" for="scan-file" id="scan-btn">사진 고르기</label>
+        <input type="file" id="scan-file" accept="image/*" multiple hidden>
+      </div>
+      <div class="msg" id="scan-msg" role="status"></div>
+      <div class="warn" id="scan-warn" hidden></div>
+    </div>
     <form id="form">
       <div class="grid">
         <div><label for="f-title">시험 이름</label><input id="f-title" maxlength="80" placeholder="예: 고1 9월 모의고사" required></div>
@@ -115,9 +127,70 @@
   $('f-a').addEventListener('input', countAnswers); $('f-n').addEventListener('input', countAnswers);
 
   function resetForm() {
-    editing = null; $('form').reset(); $('f-n').value = 20; $('form-title').textContent = '새 시험 만들기'; $('form-reset').hidden = true; countAnswers(); say('form-msg', '');
+    editing = null; $('form').reset(); $('f-n').value = 20; $('form-title').textContent = '새 시험 만들기'; $('form-reset').hidden = true; countAnswers(); say('form-msg', ''); $('scan-warn').hidden = true; say('scan-msg', '');
   }
   $('form-reset').onclick = resetForm;
+
+  // ── 시험지 사진 → 초안 ──────────────────────────────────
+  // 사진은 긴 쪽 1800px 로 줄여서 보냅니다 (휴대폰 원본은 너무 커서 서버가 받지 못합니다).
+  function shrink(file) {
+    return new Promise(function (ok, no) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var k = Math.min(1, 1800 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        ok(c.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); no(new Error('「' + file.name + '」 은 사진으로 열 수 없어요. JPG·PNG 로 올려 주세요.')); };
+      img.src = url;
+    });
+  }
+  async function scanPost(body) {
+    var r = await fetch('/api/exam-scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    var d = await r.json().catch(function () { return {}; });
+    if (!r.ok) throw new Error(d.error || (r.status === 504 ? '시간이 너무 오래 걸렸어요. 한 쪽에 문항이 적게 들어가게 나눠 찍어 주세요.' : '사진을 읽지 못했어요.'));
+    return d;
+  }
+  var list = function (a) { return a.slice(0, 20).join(', ') + (a.length > 20 ? ' …' : '') + '번'; };
+
+  $('scan-file').addEventListener('change', async function () {
+    var files = Array.prototype.slice.call(this.files || []); this.value = '';
+    if (!files.length || busy) return;
+    if (files.length > 12) { say('scan-msg', '한 번에 12장까지 올릴 수 있어요.'); return; }
+    busy = true; $('scan-btn').style.opacity = .5; $('scan-warn').hidden = true;
+    var done = 0, pages = [], failed = [];
+    var tick = function () { say('scan-msg', '사진 ' + files.length + '장 중 ' + done + '장 읽음… 문제를 직접 푸느라 장당 1분쯤 걸립니다. 화면을 닫지 마세요.', true); };
+    tick();
+    // 한 번에 3장씩만 보냅니다
+    var queue = files.map(function (f, i) { return { f: f, i: i }; });
+    async function worker() {
+      for (var job; (job = queue.shift());) {
+        try { pages[job.i] = (await scanPost({ action: 'page', image: await shrink(job.f) })).page; }
+        catch (err) { failed.push((job.i + 1) + '번째 사진: ' + err.message); }
+        done++; tick();
+      }
+    }
+    await Promise.all([worker(), worker(), worker()]);
+    try {
+      var got = pages.filter(Boolean);
+      if (!got.length) throw new Error(failed.join('\n') || '사진에서 문항을 찾지 못했어요.');
+      var d = (await scanPost({ action: 'merge', pages: got })).draft;
+      if (!d.num_questions) throw new Error('사진에서 객관식 문항을 찾지 못했어요. 문제 번호와 선택지가 보이게 다시 찍어 주세요.');
+      editing = null; $('form-title').textContent = '새 시험 만들기 (사진에서 읽은 초안)'; $('form-reset').hidden = false;
+      if (d.title && !$('f-title').value) $('f-title').value = d.title;
+      $('f-n').value = d.num_questions; $('f-c').value = d.num_choices;
+      $('f-a').value = d.answers.join('').replace(/(.{5})/g, '$1 ').trim(); countAnswers();
+      var w = [d.from_key ? '정답표 사진에서 읽은 정답입니다. 옮겨 적다 틀린 곳이 없는지 한 번 훑어보세요.' : '⚠️ AI가 직접 풀어서 낸 정답입니다. 틀릴 수 있으니 저장하기 전에 꼭 확인하세요.'];
+      if (d.unsure.length) w.push('· 확신이 낮은 문항: ' + list(d.unsure));
+      if (d.missing.length) w.push('· 답을 못 낸 문항(정답표에 0으로 들어감, 직접 고쳐야 시험을 열 수 있어요): ' + list(d.missing));
+      if (d.written.length) w.push('· 서술형 ' + d.written.length + '문항은 OMR에 넣지 않았습니다.');
+      if (failed.length) w.push('· 읽지 못한 사진이 있습니다.\n  ' + failed.join('\n  '));
+      $('scan-warn').textContent = w.join('\n'); $('scan-warn').hidden = false;
+      say('scan-msg', '객관식 ' + d.num_questions + '문항을 채웠습니다. 아래 정답표를 확인하고 저장하세요.', true);
+    } catch (err) { say('scan-msg', err.message); }
+    busy = false; $('scan-btn').style.opacity = 1;
+  });
 
   $('form').addEventListener('submit', async function (e) {
     e.preventDefault(); if (busy) return; busy = true; $('f-save').disabled = true;

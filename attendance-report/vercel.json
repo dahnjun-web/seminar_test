@@ -1,8 +1,16 @@
 {
   "crons": [
-    { "path": "/api/cron", "schedule": "0 20 * * *" }
+    {
+      "path": "/api/cron",
+      "schedule": "0 20 * * *"
+    }
   ],
   "functions": {
-    "api/**/*.js": { "maxDuration": 60 }
+    "api/exam-scan.js": {
+      "maxDuration": 300
+    },
+    "api/**/*.js": {
+      "maxDuration": 60
+    }
   }
 }
