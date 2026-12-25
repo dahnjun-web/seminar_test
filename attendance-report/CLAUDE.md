@@ -17,6 +17,7 @@
   신청 확인 · 학생 추가 · 응시 코드 발급 · **응시 링크·결과지를 학부모에게 문자로 바로**(솔라피 일반 문자, `lib/solapi.js` 의 `sendSms`).
   환경변수 `LT_BASE_URL`(레벨테스트 앱 주소)·`LT_ADMIN_KEY`(그 앱의 선생님 열쇠)가 없으면 화면이 "연결되지 않았습니다" 라고만 합니다.
   문자 글은 `api/leveltest.js` 의 `testText()`·`resultText()` 두 곳. **글은 서버가 만듭니다** — 브라우저가 준 글·번호를 그대로 보내게 바꾸지 말 것.
+  응시 링크 하나로 시험은 **2번까지** 볼 수 있습니다 (횟수는 레벨테스트 앱 `lib/core.js` 의 `MAX_TRIES`). 결과지는 나중에 본 시험 기준.
   점검: `node scripts/verify/leveltest-unit.mjs`
 
 ## 건드리면 안 되는 것 (★)
