@@ -136,13 +136,17 @@ export function smsConfigured() {
   return Boolean(process.env.SOLAPI_API_KEY && process.env.SOLAPI_API_SECRET && process.env.SOLAPI_SENDER);
 }
 
-export async function sendSms(to, text) {
+// subject: 긴 문자(LMS)의 제목. 안 주면 솔라피가 본문 앞부분을 잘라 제목으로 써서
+//   「…보내드립니다 ^^ h」 처럼 링크의 첫 글자까지 딸려 나옵니다. 그래서 꼭 넣습니다.
+export async function sendSms(to, text, subject) {
   if (!smsConfigured()) return { skipped: true, reason: "솔라피가 설정되지 않았습니다 (SOLAPI_API_KEY · SOLAPI_API_SECRET · SOLAPI_SENDER)." };
   const phone = String(to || "").replace(/[^0-9]/g, "");
   if (phone.length < 10) return { skipped: true, reason: "연락처 없음" };
   const 글 = String(text || "").trim();
   if (!글) return { skipped: true, reason: "보낼 내용 없음" };
-  const body = { messages: [{ to: phone, from: String(process.env.SOLAPI_SENDER).replace(/[^0-9]/g, ""), text: 글 }] };
+  const msg = { to: phone, from: String(process.env.SOLAPI_SENDER).replace(/[^0-9]/g, ""), text: 글 };
+  if (subject) msg.subject = String(subject).slice(0, 20);
+  const body = { messages: [msg] };
   try {
     const res = await fetch(API, {
       method: "POST",

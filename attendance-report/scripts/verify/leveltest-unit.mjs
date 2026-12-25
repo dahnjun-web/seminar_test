@@ -47,6 +47,8 @@ ck("응시 문자가 나간다", r.status === 200 && r.out.ok === true, r);
 ck("받는 번호는 신청서의 번호 (브라우저가 준 번호 아님)", m.to === "01000000001", m);
 ck("글은 서버가 만든다 (브라우저가 준 글 아님)", m.text && !m.text.includes("아무 글") && m.text.includes("https://lt.example/test.html?code=ABCD2345") && m.text.includes("25문항"), m);
 ck("알림톡 옵션 없이 일반 문자로", !m.kakaoOptions && m.from === "01000000000", m);
+ck("제목을 따로 넣는다 (본문 앞부분이 제목으로 잘려 나가지 않게)", m.subject === "헤럴드 벤티쳐 레벨테스트", m);
+ck("응시 문자 글", m.text === "안녕하세요 헤럴드 벤 티쳐 입니다. 김가짜 학생 레벨 테스트 링크 보내드립니다!^^\nhttps://lt.example/test.html?code=ABCD2345\n25문항이고, 제한 시간이 있습니다. 조용한 곳에서 한 번에 풀게 해주세요!\n감사합니다!", m.text);
 
 r = await call({ action: "send-test", id: "a3" });
 ck("코드가 없으면 안 보낸다", r.status === 400 && r.out.code === "no_code" && !calls.some((c) => c.url.includes("solapi")), r);

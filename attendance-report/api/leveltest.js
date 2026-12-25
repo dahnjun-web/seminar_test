@@ -37,8 +37,10 @@ async function lt(action, body) {
 }
 
 // 학부모에게 나가는 글. 고치려면 여기 두 곳만.
+// 긴 문자의 제목 (20자 안쪽)
+export const SMS_SUBJECT = "헤럴드 벤티쳐 레벨테스트";
 export function testText(name, total, url) {
-  return `${name} 레벨테스트 링크 보내드립니다 ^^\n${url}\n${total}문항이고 길어도 20~25분이면 끝나요. 조용한 곳에서 한 번에 풀게 해주세요. 응시는 한 번만 할 수 있습니다.`;
+  return `안녕하세요 헤럴드 벤 티쳐 입니다. ${name} 학생 레벨 테스트 링크 보내드립니다!^^\n${url}\n${total}문항이고, 제한 시간이 있습니다. 조용한 곳에서 한 번에 풀게 해주세요!\n감사합니다!`;
 }
 export function resultText(name, url) {
   return `${name} 레벨테스트 결과지입니다 ^^\n${url}\n자세한 내용은 상담 때 말씀드릴게요.`;
@@ -76,7 +78,7 @@ export default async function handler(req, res) {
         if (!t || t.state !== "done" || !t.token) return res.status(400).json({ code: "not_done", error: "아직 응시가 끝나지 않았습니다." });
         text = resultText(a.name, `${BASE}/report.html?t=${t.token}`);
       }
-      const sent = await sendSms(a.phone, text);
+      const sent = await sendSms(a.phone, text, SMS_SUBJECT);
       if (sent.success) return res.status(200).json({ ok: true });
       return res.status(502).json({ code: "sms_failed", error: sent.reason || "문자를 보내지 못했습니다." });
     }
