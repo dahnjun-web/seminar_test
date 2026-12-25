@@ -10,6 +10,7 @@
 
 import { select, upsert, patch, remove, dbConfigured, DbInputError } from "../lib/db.js";
 import { normUnit } from "../lib/progress.js";
+import { byRoster } from "../lib/roster.js";
 import { generateReport, claudeConfigured } from "../lib/claude.js";
 import { sendAlimtalk, solapiConfigured, TPL } from "../lib/solapi.js";
 
@@ -192,7 +193,7 @@ export default async function handler(req, res) {
       const month = req.query.month;
       if (!month) return res.status(400).json({ error: "month(YYYY-MM)가 필요해요." });
 
-      const students = await select("students", "status=eq.재원&order=name.asc");
+      const students = byRoster(await select("students", "status=eq.재원&order=name.asc"));   // 등록한 순서 (lib/roster.js)
       const records = await select(
         "daily_records",
         `${monthFilter(month)}&select=student_id,date,lateness,attitude,homework,voca_test,progress`

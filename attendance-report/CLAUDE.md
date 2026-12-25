@@ -41,6 +41,10 @@
   18점인지 18/20인지 모르는 채로 학부모에게 재시 카톡을 보내는 게 더 나쁩니다.
 - 학생앱 화면·문구 → `student.html` / 학생앱이 주는 데이터 → `api/student.js`
 - 선생님앱 화면 → `teacher.html` / 과제 내주기·현황 → `api/attendance.js` 의 `save-tasks`·`tasks`
+- **명단 순서 → `lib/roster.js` 한 곳.** 학생 목록은 이름순이 아니라 **등록한 순서(학생ID 순 = 구글 시트 순서)** 로 나옵니다
+  (학생 관리 · 데일리 리포트 · 선생님앱 · 월말평가서). 새 학생은 다음 번호의 학생ID(ben61 …)를 주면 명단 맨 뒤에 붙습니다.
+  **구글 시트 명단이 기준**입니다 — 시트에 없는 샘플(demo…)·테스트 학생은 그 아래로 내려갑니다(`ROSTER_ID` 형식이 아닌 학생ID).
+  **이미 준 학생ID 는 바꾸지 마세요** — 학생앱 로그인이 깨집니다 (시트 번호가 당겨져도 ID 는 그대로).
 - 담당 선생님 범위 → 학생DB의 `teacher` 칸. API는 `&teacher=이선생` 을 붙이면 그 선생님 것만
   (`students`·`board`·`daily-rows`·`tasks`·`send-daily` 가 지원)
 - 진도 자동 전환 규칙 → `lib/progress.js` 의 `advanceProgress()`

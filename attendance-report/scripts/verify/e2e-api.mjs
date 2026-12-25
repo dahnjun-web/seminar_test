@@ -96,7 +96,10 @@ ck("tasks", r.s === 200 && r.d.tasks.length > 0, r.d.tasks?.length);
   ck("★ 한 학생 과제가 한 덩어리로 모여 있음", !흩어짐,
      흩어짐 && (r.d.tasks.find((t) => t.student_id === 흩어짐)?.name + " 것이 떨어져 있음"));
   const 이름들 = [...new Set((r.d.tasks || []).map((t) => t.name))];
-  ck("학생 순서가 명단(가나다) 순", JSON.stringify(이름들) === JSON.stringify([...이름들].sort((a, b) => a.localeCompare(b))), 이름들);
+  // 학생 순서는 **명단 순서(등록한 순서 = 학생ID 순, lib/roster.js)** — 화면의 학생 목록과 같아야 합니다.
+  //   예전에는 가나다순이었습니다. 구글 시트 명단(등록 순)과 나란히 대조할 수 있게 바꿨습니다.
+  const 명단순 = ((await get("action=students")).d.students || []).map((x) => x.name).filter((n) => 이름들.includes(n));
+  ck("학생 순서가 명단(등록한) 순", JSON.stringify(이름들) === JSON.stringify(명단순), { 과제: 이름들, 명단: 명단순 });
 }
 
 // ── 쓰기 계열 ──

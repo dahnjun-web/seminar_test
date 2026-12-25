@@ -510,6 +510,50 @@ check("삭제 반영 (1건 남음)", r.body.tasks.length === 1, r.body.tasks);
   check("PIN 이 하나뿐인 학생은 고르기 없이 바로", ["in", "already", "done"].includes(single.body?.mode), single.body);
 }
 
+// ── 자정을 넘겨 끝나는 수업 — 등원하자마자 「하원」으로 뜨면 안 된다 ─────────
+//   끝나는 시각을 "HH:MM" 으로 비교하면 22:30 등원 + 120분 = "00:30" 이 되어,
+//   밤에 온 아이가 곧바로 하원으로 보였습니다 (밤 10시 넘어 검수를 돌리다 발견).
+{
+  const nowH = new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16);
+  const [hh, mm] = nowH.split(":").map(Number);
+  const 자정까지 = 24 * 60 - (hh * 60 + mm);          // 지금부터 자정까지 남은 분
+  T.students.push({ id: "s8", name: "밤수업아이", student_code: "demo08n", pin: "8808", teacher: "밤선생",
+    class_minutes: 자정까지 + 90, status: "재원", schedule: EVERYDAY(nowH), books: {} });
+  T.daily_records.push({ id: nextId(), student_id: "s8", date: today, check_in: nowH, lateness: "정시" });
+  const b = await GET(attendance, { action: "board", teacher: "밤선생" });
+  const 밤 = b.body.students?.find((x) => x.student_id === "s8");
+  check("★ 자정을 넘겨 끝나는 수업은 방금 등원했으면 「수업중」 (하원 아님)", 밤?.status === "수업중", { 상태: 밤?.status, 예상하원: 밤?.expected_end });
+}
+
+// ── 명단 순서 = 등록한 순서 (학생ID 순 = 구글 시트 순서) — 이름순이 아니다 ─────────
+//   원장님은 시트 명단을 등록한 순서로 관리합니다. 앱이 가나다순이면 나란히 놓고 대조할 수 없습니다.
+{
+  const { byRoster } = await import("../lib/roster.js");
+  const 섞인 = [
+    { name: "가", student_code: "demo02" }, { name: "나", student_code: "ben10" }, { name: "다", student_code: "ben2" },
+    { name: "라", student_code: "ben100" }, { name: "마", student_code: "ben09" }, { name: "바", student_code: "" },
+    { name: "사", student_code: "ben11" }, { name: "아" }, { name: "자", student_code: "demo01" },
+  ];
+  const 줄 = byRoster(섞인).map((x) => x.student_code || x.name);
+  check("★ 명단은 학생ID 순 — 숫자는 숫자로 (ben100 이 ben11 뒤)",
+        줄.slice(0, 4).join() === "ben09,ben10,ben11,ben100", 줄);
+  check("★ 시트 명단에 없는 샘플(demo)·테스트(ben2) 학생은 그 아래, ID 없는 학생은 맨 뒤",
+        줄.slice(4).join() === "ben2,demo01,demo02,바,아", 줄);
+  check("정렬해도 원본 배열은 그대로", 섞인[0].student_code === "demo02" && 섞인.length === 9);
+  // 이름순과 학생ID 순이 **반대**인 두 학생 — API 가 어느 쪽으로 주나
+  await POST(attendance, { action: "save-student", student: { name: "가먼저이름", student_code: "ord02", pin: "7102", teacher: "순서선생", schedule: EVERYDAY("17:00") } });
+  await POST(attendance, { action: "save-student", student: { name: "하나중이름", student_code: "ord01", pin: "7101", teacher: "순서선생", schedule: EVERYDAY("17:00") } });
+  const 순 = (arr) => arr.filter((x) => /^(가먼저|하나중)이름$/.test(x.name)).map((x) => x.name).join(">");
+  let o = await GET(attendance, { action: "students" });
+  check("★ 학생 관리 목록이 등록 순서 (이름순 아님)", 순(o.body.students) === "하나중이름>가먼저이름", 순(o.body.students));
+  const 전체코드 = o.body.students.map((x) => x.student_code).filter(Boolean);
+  check("샘플(demo)끼리도 학생ID 순", 전체코드.indexOf("demo01") < 전체코드.indexOf("demo03"), 전체코드);
+  o = await GET(attendance, { action: "daily-rows", teacher: "순서선생" });
+  check("★ 데일리 리포트도 등록 순서", 순(o.body.rows) === "하나중이름>가먼저이름", 순(o.body.rows || []));
+  o = await GET(attendance, { action: "board", teacher: "순서선생" });
+  check("현황판(선생님앱)도 등록 순서", 순(o.body.students) === "하나중이름>가먼저이름", 순(o.body.students || []));
+}
+
 console.log(fail ? `\n❌ 실패 ${fail}건` : "\n✅ 전부 통과");
 process.exit(fail ? 1 : 0);
 
