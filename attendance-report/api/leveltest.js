@@ -38,7 +38,7 @@ async function lt(action, body) {
 
 // 학부모에게 나가는 글. 고치려면 여기 두 곳만.
 export function testText(name, total, url) {
-  return `${name} 레벨테스트 링크 보내드립니다 ^^\n${url}\n${total}문항이고 길어도 20~25분이면 끝나요. 조용한 곳에서 한 번에 풀게 해주세요. 이 링크로 시험은 2번까지 볼 수 있어요.`;
+  return `${name} 레벨테스트 링크 보내드립니다 ^^\n${url}\n${total}문항이고 길어도 20~25분이면 끝나요. 조용한 곳에서 한 번에 풀게 해주세요. 응시는 한 번만 할 수 있습니다.`;
 }
 export function resultText(name, url) {
   return `${name} 레벨테스트 결과지입니다 ^^\n${url}\n자세한 내용은 상담 때 말씀드릴게요.`;
