@@ -13,6 +13,12 @@
 - **학생 카드** `student_card.html`+`api/attendance.js`(`student-history`) — 한 학생의 지난 진도·테스트·과제를 1주/1달/3달로 (과목별 흐름 + 날짜별 표)
 - (받침) 키오스크 PIN 등원(등원 전용 · 하원은 안 찍음 · **PIN 은 겹쳐도 됨** — 같은 PIN 이 여럿이면 이름 고르기) / 교재 목차 → 진도 자동 전환 / 새벽 cron 행 생성
 
+- **레벨테스트** `leveltest.html`+`api/leveltest.js` — 따로 떠 있는 레벨테스트 앱의 **선생님 화면만** 여기로 옮긴 것.
+  신청 확인 · 학생 추가 · 응시 코드 발급 · **응시 링크·결과지를 학부모에게 문자로 바로**(솔라피 일반 문자, `lib/solapi.js` 의 `sendSms`).
+  환경변수 `LT_BASE_URL`(레벨테스트 앱 주소)·`LT_ADMIN_KEY`(그 앱의 선생님 열쇠)가 없으면 화면이 "연결되지 않았습니다" 라고만 합니다.
+  문자 글은 `api/leveltest.js` 의 `testText()`·`resultText()` 두 곳. **글은 서버가 만듭니다** — 브라우저가 준 글·번호를 그대로 보내게 바꾸지 말 것.
+  점검: `node scripts/verify/leveltest-unit.mjs`
+
 ## 건드리면 안 되는 것 (★)
 - **service_role 키를 브라우저(public/)로 내보내지 말 것.** DB 접근은 `api/*.js`(서버)에서만.
 - **`share_token`**(학부모 열람용 랜덤 토큰)을 약하게 바꾸지 말 것 — 학생ID 노출 방지 장치.

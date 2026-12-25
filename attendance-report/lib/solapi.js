@@ -128,3 +128,39 @@ export async function sendAlimtalk(to, templateId, variables) {
     return { success: false, reason: `솔라피에 못 닿았어요: ${String(e.message || e)}` };
   }
 }
+
+// ── 일반 문자(SMS/LMS) — 레벨테스트 응시 링크처럼 **템플릿 검수 없이** 바로 보내는 글 ──
+// 알림톡과 달리 카카오 채널(pfId)이 필요 없습니다. 키·시크릿·발신번호만 있으면 나갑니다.
+// 길이에 따라 솔라피가 SMS/LMS 를 알아서 고릅니다 (링크가 들어가면 보통 LMS · 건당 요금이 잔액에서 빠집니다).
+export function smsConfigured() {
+  return Boolean(process.env.SOLAPI_API_KEY && process.env.SOLAPI_API_SECRET && process.env.SOLAPI_SENDER);
+}
+
+export async function sendSms(to, text) {
+  if (!smsConfigured()) return { skipped: true, reason: "솔라피가 설정되지 않았습니다 (SOLAPI_API_KEY · SOLAPI_API_SECRET · SOLAPI_SENDER)." };
+  const phone = String(to || "").replace(/[^0-9]/g, "");
+  if (phone.length < 10) return { skipped: true, reason: "연락처 없음" };
+  const 글 = String(text || "").trim();
+  if (!글) return { skipped: true, reason: "보낼 내용 없음" };
+  const body = { messages: [{ to: phone, from: String(process.env.SOLAPI_SENDER).replace(/[^0-9]/g, ""), text: 글 }] };
+  try {
+    const res = await fetch(API, {
+      method: "POST",
+      headers: { Authorization: authHeader(), "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data.failedMessageList && data.failedMessageList.length > 0) {
+      const f = data.failedMessageList[0];
+      return { success: false, reason: 읽기쉽게(f.reason || f.statusMessage || "발송 실패") };
+    }
+    if (!res.ok) {
+      const 코드 = data.errorCode || "";
+      const 말 = data.errorMessage || data.message || "";
+      return { success: false, reason: 읽기쉽게(`${코드} ${말}`.trim() || `솔라피가 거절했어요 (HTTP ${res.status})`) };
+    }
+    return { success: true };
+  } catch (e) {
+    return { success: false, reason: `솔라피에 못 닿았어요: ${String(e.message || e)}` };
+  }
+}

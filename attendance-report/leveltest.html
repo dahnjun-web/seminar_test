@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>레벨테스트</title>
+<style>
+  :root { --line:#e5e2da; --ink:#1f2328; --muted:#6b7280; --green:#1f7a70; --bg:#faf9f6; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR",sans-serif; }
+  header { padding:16px 20px; border-bottom:1px solid var(--line); background:#fff; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+  h1 { margin:0; font-size:19px; } nav a { font-size:13px; color:var(--muted); text-decoration:none; margin-left:12px; }
+  h2 { margin:0 0 4px; font-size:16px; }
+  main { max-width:1200px; margin:0 auto; padding:20px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  .bar { display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-bottom:10px; }
+  button, a.btn { padding:8px 12px; border:1px solid var(--green); background:var(--green); color:#fff; border-radius:8px; cursor:pointer; font-size:13.5px; font-family:inherit; text-decoration:none; display:inline-block; }
+  button.ghost, a.btn.ghost { background:#fff; color:var(--green); }
+  button.quiet { background:#fff; color:var(--muted); border-color:var(--line); }
+  button:disabled { opacity:.5; cursor:default; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--green); outline-offset:2px; }
+  .scroll { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; }
+  th,td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--line); font-size:13.5px; vertical-align:top; }
+  th { background:#f3f1ec; font-size:12.5px; color:var(--muted); white-space:nowrap; }
+  .small { display:block; font-size:12px; color:var(--muted); }
+  .acts { display:flex; gap:6px; flex-wrap:wrap; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:700; background:#e8f1f0; color:#17605a; white-space:nowrap; }
+  .pill.new { background:#fdecea; color:#a8321f; }
+  .pill.done { background:#e6f4ec; color:#1d6b3c; }
+  label { display:block; font-size:13px; font-weight:600; margin:0 0 4px; }
+  input, select { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font-size:14px; font-family:inherit; background:#fff; }
+  td select { width:auto; margin-bottom:6px; }
+  .add { display:grid; grid-template-columns:repeat(5,1fr) auto; gap:8px; align-items:end; margin-top:12px; }
+  @media (max-width:800px) { .add { grid-template-columns:1fr 1fr; } }
+  .msg { min-height:20px; font-size:13.5px; color:#a8321f; margin:6px 0; white-space:pre-line; }
+  .msg.ok { color:#1d6b3c; }
+  .muted { color:var(--muted); font-size:13px; }
+  .empty { padding:28px 0; text-align:center; color:var(--muted); }
+</style>
+<script src="/config.js"></script>
+</head>
+<body>
+<header>
+  <h1><span data-academy></span> 🧭 레벨테스트</h1>
+  <nav><a href="/" title="홈으로">🏠 홈</a><a href="/students.html">학생 관리</a><a href="/board.html">현황판</a></nav>
+</header>
+<main>
+  <section class="card" id="off" hidden>
+    <h2>레벨테스트가 아직 연결되지 않았습니다</h2>
+    <p class="muted" id="off-msg"></p>
+  </section>
+
+  <div id="on" hidden>
+    <section class="card">
+      <h2>학생 추가</h2>
+      <p class="muted">전화나 방문으로 신청을 받았을 때 씁니다. 추가한 뒤 아래 표에서 문자를 보내세요.</p>
+      <form class="add" id="add">
+        <div><label for="a-name">이름</label><input id="a-name" maxlength="20" required></div>
+        <div><label for="a-grade">학년</label>
+          <select id="a-grade" required><option value="">선택</option><option>초2</option><option>초3</option><option>초4</option><option>초5</option><option>초6</option><option>중1</option><option>중2</option><option>중3</option><option>고1</option><option>고2</option><option>고3</option></select></div>
+        <div><label for="a-phone">학부모 전화</label><input id="a-phone" type="tel" maxlength="13" placeholder="010-0000-0000" required></div>
+        <div><label for="a-school">학교</label><input id="a-school" maxlength="30"></div>
+        <div><label for="a-memo">메모</label><input id="a-memo" maxlength="300"></div>
+        <button type="submit">추가</button>
+      </form>
+      <p class="msg" id="add-msg" role="alert"></p>
+    </section>
+
+    <section class="card">
+      <div class="bar">
+        <h2>신청 · 응시 현황 <span class="small" id="sum" style="display:inline"></span></h2>
+        <div class="acts">
+          <button class="ghost" id="form-link" type="button">신청 폼 주소 복사</button>
+          <button class="ghost" id="reload" type="button">새로 고침</button>
+        </div>
+      </div>
+      <p class="msg" id="msg" role="status"></p>
+      <p class="muted" id="sms-off" hidden>문자 발송(솔라피)이 설정되지 않아 「복사」만 됩니다.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>신청일</th><th>학생</th><th>학부모 연락처</th><th>남긴 말</th><th>상태</th><th>레벨 · 코드</th><th>응시</th><th>학부모에게</th><th></th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="empty" hidden>아직 들어온 신청이 없습니다.</p>
+    </section>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const STATUS = { new: "새 신청", called: "연락함", issued: "코드 발급", done: "응시 완료" };
+const ERR = { name_required: "이름을 적어 주세요.", grade_required: "학년을 골라 주세요.", phone_invalid: "전화번호 형식을 확인해 주세요.",
+  already_started: "이미 시험을 시작해서 다시 발급할 수 없습니다.", not_found: "이미 지워진 신청입니다.", admin_key: "레벨테스트 열쇠(LT_ADMIN_KEY)가 맞지 않습니다." };
+let levels = [], base = "", sms = false, busy = false;
+
+async function api(action, body) {
+  const r = await fetch("/api/leveltest", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ action }, body)) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(data.error || data.code || "실패"); e.code = data.code; e.status = r.status; e.text = data.error; throw e; }
+  return data;
+}
+const say = (text, ok) => { $("msg").textContent = text; $("msg").className = "msg" + (ok ? " ok" : ""); };
+const why = (e) => e.text || ERR[e.code] || "처리하지 못했습니다. 다시 눌러 주세요.";
+async function copy(text, done) {
+  try { await navigator.clipboard.writeText(text); say(done, true); }
+  catch (e) { window.prompt("아래 내용을 복사해 주세요", text); }
+}
+const when = (ms) => { const d = new Date(ms); return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+const testUrl = (code) => base + "/test.html?code=" + code;
+const reportUrl = (token) => base + "/report.html?t=" + token;
+const btn = (text, fn, cls) => { const b = el("button", cls || "ghost", text); b.type = "button"; b.addEventListener("click", fn); return b; };
+
+// 한 번에 한 가지만 — 문자 버튼을 두 번 눌러 두 통이 나가는 일을 막습니다.
+async function run(fn) {
+  if (busy) return;
+  busy = true; document.querySelectorAll("#rows button").forEach((b) => (b.disabled = true));
+  try { await fn(); } catch (e) { say(why(e)); }
+  busy = false; await load(true);
+}
+const act = (action, body) => run(async () => { await api(action, body); say("", true); });
+function sendTest(a, level) {
+  if (!window.confirm(a.name + " 학부모(" + a.phone + ")에게 응시 링크를 문자로 보냅니다.")) return;
+  run(async () => {
+    if (level) await api("issue", { id: a.id, level });
+    await api("send-test", { id: a.id });
+    say(a.name + " 학부모에게 응시 링크를 보냈습니다.", true);
+  });
+}
+function sendResult(a) {
+  if (!window.confirm(a.name + " 학부모(" + a.phone + ")에게 결과지 링크를 문자로 보냅니다.")) return;
+  run(async () => { await api("send-result", { id: a.id }); say(a.name + " 학부모에게 결과지를 보냈습니다.", true); });
+}
+
+function row(a) {
+  const tr = el("tr"), t = a.attempt;
+  tr.append(el("td", "", when(a.createdAt)));
+  const who = el("td"); who.append(el("b", "", a.name), el("span", "small", a.grade + (a.school ? " · " + a.school : ""))); tr.append(who);
+  tr.append(el("td", "", a.phone), el("td", "small", a.memo || ""));
+
+  const st = el("td"); st.append(el("span", "pill " + a.status, STATUS[a.status] || a.status));
+  tr.append(st);
+
+  const lv = el("td"); let sel = null;
+  if (t && t.state !== "ready") {
+    lv.append(el("span", "", (levels.find((l) => l.id === a.level) || {}).title || a.level), el("span", "small", a.code));
+  } else {
+    sel = el("select"); sel.setAttribute("aria-label", a.name + " 레벨");
+    levels.forEach((l) => { const o = el("option", "", l.title + " (" + l.target + ")"); o.value = l.id; o.selected = l.id === a.level; sel.append(o); });
+    lv.append(sel);
+    if (a.code) lv.append(el("span", "small", "코드 " + a.code));
+  }
+  tr.append(lv);
+
+  const at = el("td");
+  if (!t) at.textContent = "-";
+  else if (t.state === "ready") at.textContent = "시작 전";
+  else if (t.state === "progress") at.textContent = "푸는 중 " + t.cur + "/" + t.total;
+  else at.append(el("b", "", t.score + "점 (" + t.band + ")"), el("span", "small", when(t.finishedAt)));
+  tr.append(at);
+
+  const send = el("td"), acts = el("div", "acts");
+  if (!t || t.state === "ready") {
+    // 코드가 없으면 발급하고 바로 보냅니다. 레벨을 바꿨으면 새 코드로 다시 발급해서 보냅니다.
+    const need = () => (!a.code || sel.value !== a.level ? sel.value : "");
+    if (sms) acts.append(btn(a.code ? "응시 문자 다시 보내기" : "응시 문자 보내기", () => sendTest(a, need()), ""));
+    acts.append(btn(a.code ? "코드 다시 발급" : "코드만 발급", () => act("issue", { id: a.id, level: sel.value })));
+    if (a.code) acts.append(btn("문자 복사", () => copy(a.name + " 레벨테스트 링크 보내드립니다 ^^\n" + testUrl(a.code) + "\n" + t.total + "문항이고 길어도 20~25분이면 끝나요. 조용한 곳에서 한 번에 풀게 해주세요.", "응시 안내 문자를 복사했습니다.")));
+  } else if (t.state === "progress") {
+    if (sms) acts.append(btn("응시 문자 다시 보내기", () => sendTest(a, "")));
+    acts.append(btn("링크 복사", () => copy(testUrl(a.code), "응시 링크를 복사했습니다.")));
+  } else {
+    const open = el("a", "btn", "결과지 열기"); open.href = reportUrl(t.token); open.target = "_blank"; open.rel = "noopener";
+    acts.append(open);
+    if (sms) acts.append(btn("결과 문자 보내기", () => sendResult(a)));
+    acts.append(btn("문자 복사", () => copy(a.name + " 레벨테스트 결과지입니다 ^^\n" + reportUrl(t.token) + "\n자세한 내용은 상담 때 말씀드릴게요.", "결과 안내 문자를 복사했습니다.")));
+  }
+  send.append(acts); tr.append(send);
+
+  const del = el("td");
+  del.append(btn("지우기", () => { if (window.confirm(a.name + " 학생의 신청, 응시 기록, 결과지를 모두 지웁니다. 되돌릴 수 없습니다.")) act("remove", { id: a.id }); }, "quiet"));
+  tr.append(del);
+  return tr;
+}
+
+async function load(keep) {
+  try {
+    const data = await api("list");
+    levels = data.levels; base = data.base; sms = data.sms;
+    $("off").hidden = true; $("on").hidden = false; $("sms-off").hidden = sms;
+    const rows = $("rows"); rows.textContent = "";
+    data.apps.forEach((a) => rows.append(row(a)));
+    $("empty").hidden = data.apps.length > 0;
+    const fresh = data.apps.filter((a) => a.status === "new").length;
+    $("sum").textContent = "전체 " + data.apps.length + "건" + (fresh ? " · 새 신청 " + fresh + "건" : "");
+    if (!keep) say("", true);
+  } catch (e) {
+    if (e.status === 503 || e.status === 401) { $("on").hidden = true; $("off").hidden = false; $("off-msg").textContent = why(e); }
+    else say("목록을 불러오지 못했습니다. 새로 고침을 눌러 주세요.");
+  }
+}
+
+$("reload").addEventListener("click", () => load());
+$("form-link").addEventListener("click", () => copy(base + "/", "학부모용 신청 폼 주소를 복사했습니다."));
+$("add").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("add-msg").textContent = "";
+  try {
+    await api("add", { name: $("a-name").value, grade: $("a-grade").value, phone: $("a-phone").value, school: $("a-school").value, memo: $("a-memo").value });
+    e.target.reset();
+    await load();
+  } catch (err) { $("add-msg").textContent = why(err); }
+});
+load();
+</script>
+</body>
+</html>
