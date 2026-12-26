@@ -143,7 +143,7 @@
   $('f-a').addEventListener('input', countAnswers); $('f-n').addEventListener('input', countAnswers);
 
   function resetForm() {
-    editing = null; $('form').reset(); $('f-n').value = 20; $('form-title').textContent = '새 시험 만들기'; $('form-reset').hidden = true; countAnswers(); say('form-msg', ''); $('scan-warn').hidden = true; say('scan-msg', ''); setW([]); shots = []; drawShots();
+    editing = null; $('form').reset(); $('f-n').value = 20; $('form-title').textContent = '새 시험 만들기'; $('form-reset').hidden = true; countAnswers(); say('form-msg', ''); $('scan-warn').hidden = true; say('scan-msg', ''); setW([]); shots = []; draftAnalysis = []; drawShots();
   }
 
   // ── 서술형 문항 줄 ─────────────────────────────────────
@@ -154,12 +154,12 @@
       + '<textarea class="w-answer" maxlength="600" aria-label="모범답안" placeholder="모범답안 (비워 둬도 됩니다)"></textarea>'
       + '<input class="w-points" type="number" min="0" max="100" step="0.5" aria-label="배점" placeholder="배점">'
       + '<select class="w-lines" aria-label="답안지 줄 수">' + opts + '</select><button type="button" class="quiet w-del" aria-label="이 서술형 지우기">지우기</button>';
-    row.querySelector('.w-label').value = w.label || ''; row.querySelector('.w-answer').value = w.answer || ''; row.querySelector('.w-lines').value = String(w.lines || 0); row.querySelector('.w-points').value = w.points ? w.points : '';
+    row.querySelector('.w-label').value = w.label || ''; row.querySelector('.w-answer').value = w.answer || ''; row.querySelector('.w-lines').value = String(w.lines || 0); row.querySelector('.w-points').value = w.points ? w.points : ''; row.dataset.kind = w.kind || ''; row.dataset.level = w.level || ''; row.dataset.point = w.point || '';
     $('w-rows').appendChild(row); countW(); return row;
   }
   function readW() {
     return Array.prototype.map.call($('w-rows').querySelectorAll('.wrow'), function (r) {
-      return { label: r.querySelector('.w-label').value, answer: r.querySelector('.w-answer').value, lines: Number(r.querySelector('.w-lines').value), points: Number(r.querySelector('.w-points').value) || 0 };
+      return { label: r.querySelector('.w-label').value, answer: r.querySelector('.w-answer').value, lines: Number(r.querySelector('.w-lines').value), points: Number(r.querySelector('.w-points').value) || 0, kind: r.dataset.kind, level: r.dataset.level, point: r.dataset.point };
     });
   }
   function setW(list) { $('w-rows').innerHTML = ''; (list || []).forEach(addW); countW(); }
@@ -192,7 +192,7 @@
   var list = function (a) { return a.slice(0, 20).join(', ') + (a.length > 20 ? ' …' : '') + '번'; };
 
   // 올린 사진은 여기 쌓입니다. 한 장씩 여러 번 올려도 전부 합쳐서 시험 하나로 만듭니다.
-  var shots = [], shotSeq = 0;
+  var shots = [], shotSeq = 0, draftAnalysis = [];
   function drawShots() {
     $('scan-list').innerHTML = shots.map(function (s, i) {
       var what = s.state === 'wait' ? '읽는 중…' : s.state === 'fail' ? '읽지 못함: ' + s.err
@@ -234,13 +234,14 @@
       editing = null; $('form-title').textContent = '새 시험 만들기 (사진 ' + got.length + '장에서 읽은 초안)'; $('form-reset').hidden = false;
       if (d.title && !$('f-title').value) $('f-title').value = d.title;
       if (d.num_questions) { $('f-n').value = d.num_questions; $('f-c').value = d.num_choices; $('f-a').value = d.answers.join('').replace(/(.{5})/g, '$1 ').trim(); }
-      countAnswers(); setW(d.written);
+      countAnswers(); setW(d.written); draftAnalysis = d.analysis || [];
       var w = [d.from_key ? '정답표 사진에서 읽은 정답입니다. 옮겨 적다 틀린 곳이 없는지 한 번 훑어보세요.' : '⚠️ AI가 직접 풀어서 낸 정답입니다. 틀릴 수 있으니 저장하기 전에 꼭 확인하세요.'];
       if (!d.num_questions) w.push('· 객관식 문항은 찾지 못했습니다. 문항 수와 정답표를 직접 넣어 주세요.');
       if (d.unsure.length) w.push('· 확신이 낮은 객관식: ' + list(d.unsure));
       if (d.missing.length) w.push('· 답을 못 낸 객관식(정답표에 0으로 들어감, 직접 고쳐야 시험을 열 수 있어요): ' + list(d.missing));
       var wu = d.written.filter(function (x) { return !x.sure; }).map(function (x) { return x.label; });
       if (wu.length) w.push('· 모범답안을 확인해야 할 서술형(노란 칸): ' + wu.join(', '));
+      if (draftAnalysis.length) w.push('· 문항별 유형·난이도 분석을 함께 저장합니다. 학생앱의 결과 분석에 쓰입니다.');
       if (failed) w.push('· 읽지 못한 사진이 ' + failed + '장 있습니다. 위 목록에서 「다시 읽기」를 눌러 주세요.');
       $('scan-warn').textContent = w.join('\n'); $('scan-warn').hidden = false;
       say('scan-msg', '사진 ' + got.length + '장에서 객관식 ' + d.num_questions + '문항, 서술형 ' + d.written.length + '문항을 채웠습니다. 아래에서 확인하고 저장하세요.', true);
@@ -266,7 +267,7 @@
     e.preventDefault(); if (busy) return; busy = true; $('f-save').disabled = true;
     try {
       var d = await post({ action: 'save-exam', id: editing ? editing.id : undefined, title: $('f-title').value, num_questions: $('f-n').value, num_choices: $('f-c').value,
-        answers: $('f-a').value, written: readW(), status: editing ? editing.status : '준비', show_answers: $('f-show').checked, target_teacher: $('f-t').value });
+        answers: $('f-a').value, written: readW(), analysis: draftAnalysis, status: editing ? editing.status : '준비', show_answers: $('f-show').checked, target_teacher: $('f-t').value });
       var note = d.regraded ? ' 이미 낸 ' + d.regraded + '명을 새 정답으로 다시 채점했습니다.' : '';
       resetForm(); say('form-msg', '저장했습니다.' + note + ' 아래 목록에서 「시험 열기」를 누르면 학생 화면에 나타납니다.', true);
       await loadList(); if (openId) await loadResults();
@@ -314,7 +315,7 @@
       else if (act === 'edit') {
         var d = await get('action=exam&id=' + id); editing = d.exam;
         $('f-title').value = editing.title; $('f-n').value = editing.num_questions; $('f-c').value = editing.num_choices; $('f-t').value = editing.target_teacher || '';
-        $('f-a').value = (editing.answers || []).join('').replace(/(.{5})/g, '$1 ').trim(); $('f-show').checked = editing.show_answers; setW(editing.written); shots = []; drawShots(); $('scan-warn').hidden = true; say('scan-msg', '');
+        $('f-a').value = (editing.answers || []).join('').replace(/(.{5})/g, '$1 ').trim(); $('f-show').checked = editing.show_answers; setW(editing.written); draftAnalysis = editing.analysis || []; shots = []; drawShots(); $('scan-warn').hidden = true; say('scan-msg', '');
         $('form-title').textContent = '시험 고치기: ' + editing.title; $('form-reset').hidden = false; countAnswers();
         say('form-msg', '정답표를 고쳐 저장하면 이미 낸 학생도 새 정답으로 다시 채점됩니다.', true); $('form-card').scrollIntoView({ behavior: 'smooth' });
       }
@@ -349,9 +350,9 @@
         if (!scored.length) return '';
         return '<div class="wsc">' + scored.map(function (w) {
           var g = got && got[w.i];
-          return '<label>' + esc(w.label) + ' <input type="number" class="wscore" data-i="' + w.i + '" min="0" max="' + w.points + '" step="0.5" aria-label="' + esc(name + ' ' + w.label) + ' 점수" value="' + (g && g.graded ? g.score : '') + '"> / ' + w.points + '</label>'
+          return '<label>' + esc(w.label) + ' <input type="number" class="wscore" data-i="' + w.i + '" min="0" max="' + w.points + '" step="0.5" aria-label="' + esc(name + ' ' + w.label) + ' 점수" value="' + (g && (g.graded || g.ai) ? g.score : '') + '"' + (g && g.text ? ' data-text="' + esc(g.text) + '" data-note="' + esc(g.note) + '"' : '') + '> / ' + w.points + '</label>'
             + (g && g.text ? '<span class="read">' + esc(w.label) + ' 답: ' + esc(g.text) + (g.note ? ' — ' + esc(g.note) : '') + '</span>' : '');
-        }).join('') + '</div>';
+        }).join('') + (got && got.some(function (g) { return g.ai; }) ? '<span class="read unsure">⚠️ AI 가채점입니다. 읽은 글과 점수를 확인하고 「서술형 저장」을 눌러 확정해 주세요.</span>' : '') + '</div>';
       };
       lastWritten = ws;
       $('res-rows').innerHTML = d.rows.length ? d.rows.map(function (r) {

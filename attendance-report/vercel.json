@@ -9,6 +9,9 @@
     "api/exam-scan.js": {
       "maxDuration": 300
     },
+    "api/student.js": {
+      "maxDuration": 300
+    },
     "api/**/*.js": {
       "maxDuration": 60
     }

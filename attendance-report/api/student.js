@@ -17,7 +17,9 @@
 //    이 조건을 빼면 다른 학생 기록이 보인다 — 수정할 때 꼭 유지할 것.
 
 import { select, patch, insert, dbConfigured, DbInputError } from "../lib/db.js";
-import { grade } from "../lib/exam.js";
+import { grade, writtenFull, examOverview, resultAnalysis } from "../lib/exam.js";
+import { gradeWritten, MAX_IMAGE_BYTES } from "../lib/scan.js";
+import { claudeConfigured } from "../lib/claude.js";
 import { kstNow } from "../lib/time.js";
 import { normUnit } from "../lib/progress.js";
 
@@ -122,15 +124,23 @@ export default async function handler(req, res) {
     // ★ 정답표는 **답을 내기 전에는 절대** 내려주지 않습니다. 낸 뒤에도 선생님이
     //   「정답 공개」를 켠 시험만 정답을 보여 줍니다 (아직 안 본 친구에게 답이 퍼지지 않게).
     const mineOnly = (exam) => !exam.target_teacher || exam.target_teacher === stu.teacher;
-    const resultOf = (exam, sub) => {
+    const resultOf = async (exam, sub) => {
       const g = grade(exam, sub.answers, sub.written);
+      // 반 통계용: 이 시험을 낸 답의 번호와 점수만 읽습니다 (이름은 읽지 않고, 통계로만 내려줍니다)
+      const others = await select("exam_submissions", `exam_id=eq.${exam.id}&select=answers,score`);
+      const about = exam.analysis || [];
       return {
+        overview: examOverview(exam),
+        analysis: resultAnalysis(exam, g, others),
         // 서술형: 선생님이 채점한 점수만. 모범답안은 「정답 공개」를 켠 시험만.
-        written: g.written.map((w, i) => ({ label: w.label, score: w.score, points: Number(exam.written[i].points) || 0, graded: w.graded, answer: exam.show_answers ? exam.written[i].answer : null }))
+        written: g.written.map((w, i) => ({
+          label: w.label, score: w.score, points: Number(exam.written[i].points) || 0, graded: w.graded, ai: w.ai, text: w.text, note: w.note,
+          kind: exam.written[i].kind || "", point: exam.written[i].point || "", answer: exam.show_answers ? exam.written[i].answer : null,
+        }))
           .filter((w) => w.points > 0),
         exam_id: exam.id, title: exam.title, num_questions: exam.num_questions, num_choices: exam.num_choices,
         score: g.score, full: g.full, correct: g.correct, submitted_at: sub.submitted_at,
-        items: g.answers.map((a, i) => ({ no: i + 1, mine: a, ok: g.marks[i], answer: exam.show_answers ? exam.answers[i] : null })),
+        items: g.answers.map((a, i) => ({ no: i + 1, mine: a, ok: g.marks[i], answer: exam.show_answers ? exam.answers[i] : null, kind: about[i]?.kind || "", level: about[i]?.level || "", point: about[i]?.point || "" })),
         show_answers: exam.show_answers,
       };
     };
@@ -147,6 +157,7 @@ export default async function handler(req, res) {
           return {
             id: e.id, title: e.title, num_questions: e.num_questions, num_choices: e.num_choices, status: e.status,
             done: Boolean(sub), score: sub ? Number(sub.score) : null, full: sub ? grade(e, []).full : null,
+            num_written: (e.written || []).filter((w) => Number(w.points) > 0).length,   // 배점 있는 서술형 수 (있으면 답안지 사진을 같이 받습니다)
           };
         // 마감된 시험은 내가 낸 것만 보입니다
         }).filter((e) => e.status === "진행" || e.done),
@@ -161,15 +172,30 @@ export default async function handler(req, res) {
       const had = (await select("exam_submissions", `exam_id=eq.${exam.id}&student_id=eq.${stu.id}&limit=1`))[0];
       if (action === "exam-result") {
         if (!had) return res.status(404).json({ error: "아직 이 시험을 보지 않았어요." });
-        return res.status(200).json({ result: resultOf(exam, had) });
+        return res.status(200).json({ result: await resultOf(exam, had) });
       }
-      if (had) return res.status(409).json({ error: "이미 답을 냈어요. 다시 봐야 하면 선생님께 말씀드리세요.", result: resultOf(exam, had) });
+      if (had) return res.status(409).json({ error: "이미 답을 냈어요. 다시 봐야 하면 선생님께 말씀드리세요.", result: await resultOf(exam, had) });
       if (exam.status !== "진행") return res.status(400).json({ error: "마감된 시험이에요." });
-      const g = grade(exam, req.body?.answers);
+      // 종이 답안지 사진을 같이 보냈으면 서술형을 AI 가 읽어 **가채점**합니다 (ai 표시 · 선생님이 결과 화면에서 확인·수정).
+      //   AI 가 실패해도 객관식은 그대로 채점해 저장합니다.
+      let wraw = [], written_note = "";
+      const imgs = (Array.isArray(req.body?.images) ? req.body.images : []).slice(0, 2).map((v) => {
+        const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(v || ""));
+        return m && m[2].length * 0.75 <= MAX_IMAGE_BYTES ? { media_type: m[1], data: m[2] } : null;
+      }).filter(Boolean);
+      if (writtenFull(exam) > 0) {
+        if (!imgs.length) written_note = "서술형은 선생님이 채점한 뒤에 점수에 들어가요.";
+        else if (!claudeConfigured()) written_note = "서술형은 선생님이 채점한 뒤에 점수에 들어가요.";
+        else {
+          try { wraw = (await gradeWritten(exam, imgs)).map((x) => ({ score: x.score, text: x.text, note: x.note, ai: true })); written_note = "서술형 점수는 AI 가채점이에요. 선생님이 확인하면 바뀔 수 있어요."; }
+          catch { written_note = "서술형은 읽지 못했어요. 선생님이 채점한 뒤에 점수에 들어가요."; }
+        }
+      }
+      const g = grade(exam, req.body?.answers, wraw);
       const saved = await insert("exam_submissions", {
-        exam_id: exam.id, student_id: stu.id, answers: g.answers, correct: g.correct, score: g.score, source: "학생",
+        exam_id: exam.id, student_id: stu.id, answers: g.answers, correct: g.correct, score: g.score, written: g.written, source: imgs.length ? "사진" : "학생",
       });
-      return res.status(200).json({ ok: true, result: resultOf(exam, saved[0]) });
+      return res.status(200).json({ ok: true, written_note, result: await resultOf(exam, saved[0]) });
     }
 
     return res.status(400).json({ error: `알 수 없는 action: ${action}` });

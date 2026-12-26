@@ -8,6 +8,8 @@
 const SCAN_MODEL = "claude-opus-5-5";
 // 검수용으로만 주소를 바꿔 끼웁니다(ANTHROPIC_BASE_URL) — lib/claude.js 와 같은 규칙.
 const API = (process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com") + "/v1/messages";
+// 문항 유형 — 학생앱의 「유형별 분석」이 이 이름으로 묶습니다. 바꾸면 lib/exam.js 의 KINDS 도 같이.
+import { KINDS, cleanAbout } from "./exam.js";
 export const MAX_WRITTEN = 30;   // 서술형 문항 수 상한 (lib/exam.js 와 같게)
 export const MAX_IMAGE_BYTES = 3_000_000;   // 사진 한 장 (Vercel 요청 한도 4.5MB 안쪽)
 
@@ -27,9 +29,10 @@ export function scanGuideline() {
     "- 문항이 잘렸거나, 지문이 이 사진에 없거나, 글자가 흐려 확실히 풀 수 없으면 sure 를 false 로 하고 가장 그럴듯한 답을 적습니다. 전혀 알 수 없으면 answer 를 0 으로 적습니다.",
     "- 듣기 문항처럼 사진만으로 풀 수 없는 문항은 answer 0, sure false 로 적습니다.",
     "- 학생이 이미 표시한 답이나 필기가 보여도 따르지 않고 스스로 풉니다 (정답표 사진은 예외).",
+    "- 문제지라면 문항마다 분석을 붙입니다. kind = 유형(다음 중 하나: " + KINDS.join(", ") + "), level = 난이도(\"상\"·\"중\"·\"하\"), point = 무엇을 묻는 문항인지 한국어 25자 안쪽(예: \"관계대명사 what과 that 구별\"). point 에 정답 번호나 정답 문장을 적지 않습니다. 정답표 사진이면 세 값을 빈 문자열로 둡니다.",
     "",
     "[출력] 설명 없이 JSON 한 덩어리만 냅니다.",
-    '{"kind":"exam" 또는 "answer_key","title":"시험지에 적힌 시험 이름(없으면 빈 문자열)","questions":[{"no":1,"type":"mc","choices":5,"answer":3,"sure":true},{"no":1,"type":"written","label":"서답형 1","answer":0,"text":"모범답안","points":5,"sure":true}]}',
+    '{"kind":"exam" 또는 "answer_key","title":"시험지에 적힌 시험 이름(없으면 빈 문자열)","questions":[{"no":1,"type":"mc","choices":5,"answer":3,"sure":true,"kind":"빈칸","level":"중","point":"글의 흐름에 맞는 연결어"},{"no":1,"type":"written","label":"서답형 1","answer":0,"text":"모범답안","points":5,"sure":true,"kind":"영작","level":"상","point":"가정법 과거 영작"}]}',
   ].join("\n");
 }
 
@@ -40,7 +43,7 @@ export function parsePage(text) {
   let d;
   try { d = JSON.parse(m[0]); } catch { throw new Error("사진을 읽은 결과가 깨졌어요. 한 번 더 시도해 주세요."); }
   const questions = (Array.isArray(d.questions) ? d.questions : []).map((q) => {
-    const no = Math.floor(Number(q?.no));
+    const no = Math.floor(Number(q?.no)), about = cleanAbout(q);
     const choices = Math.min(5, Math.max(2, Math.floor(Number(q?.choices)) || 5));
     const written = q?.type === "written";
     const a = Math.floor(Number(q?.answer));
@@ -49,9 +52,9 @@ export function parsePage(text) {
       const text = String(q?.text || "").replace(/\s+/g, " ").trim().slice(0, 600);
       const label = String(q?.label || "").replace(/[\[\]<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 20) || `서술형 ${no}`;
       const points = Math.min(100, Math.max(0, Math.round((Number(q?.points) || 0) * 2) / 2));
-      return { no, type: "written", label, text, points, choices, answer: 0, sure: Boolean(q?.sure) && text.length > 0 };
+      return { no, type: "written", label, text, points, choices, answer: 0, sure: Boolean(q?.sure) && text.length > 0, ...about };
     }
-    return { no, type: "mc", choices, answer, sure: Boolean(q?.sure) && answer > 0 };
+    return { no, type: "mc", choices, answer, sure: Boolean(q?.sure) && answer > 0, ...about };
   }).filter((q) => q.no >= 1 && q.no <= 100);
   return { kind: d.kind === "answer_key" ? "answer_key" : "exam", title: String(d.title || "").trim().slice(0, 80), questions };
 }
@@ -60,7 +63,7 @@ export function parsePage(text) {
 //   · 정답표 사진이 있으면 그 답이 문제지를 푼 답보다 앞섭니다.
 //   · 같은 번호가 두 장에 걸쳐 있으면 확신 있는 쪽을 씁니다.
 export function mergePages(pages) {
-  const byNo = new Map(); const wr = new Map(); let title = "";
+  const byNo = new Map(); const wr = new Map(); const about = new Map(); let title = "";
   const rank = (q) => (q.fromKey ? 4 : 0) + (q.sure ? 2 : 0) + (q.answer || q.text ? 1 : 0);
   // 서술형은 이름표로 구분합니다 ("서답형 1" 과 객관식 1번은 다른 문항). 띄어쓰기 차이는 같은 것으로 봅니다.
   const wkey = (q) => q.label.replace(/\s+/g, "");
@@ -74,6 +77,7 @@ export function mergePages(pages) {
         if (!o || rank(c) > rank(o)) wr.set(wkey(c), c);
         continue;
       }
+      if (cleanAbout(q).kind && !about.has(q.no)) about.set(q.no, cleanAbout(q));
       const cand = { ...q, fromKey: p.kind === "answer_key", sure: q.sure || (p.kind === "answer_key" && q.answer > 0) };
       const old = byNo.get(q.no);
       if (!old || rank(cand) > rank(old)) byNo.set(q.no, cand);
@@ -81,19 +85,21 @@ export function mergePages(pages) {
   }
   const nums = [...byNo.keys()].sort((a, b) => a - b);
   // 서술형: 번호 순서대로. 화면이 그대로 「서술형 문항」 칸에 채웁니다.
-  const written = [...wr.values()].sort((a, b) => a.no - b.no).slice(0, MAX_WRITTEN).map((q) => ({ label: q.label, answer: q.text, points: q.points || 0, sure: q.sure }));
-  if (!nums.length) return { title, num_questions: 0, num_choices: 5, answers: [], unsure: [], missing: [], written, from_key: written.length > 0 && [...wr.values()].every((q) => q.fromKey) };
+  const written = [...wr.values()].sort((a, b) => a.no - b.no).slice(0, MAX_WRITTEN).map((q) => ({ label: q.label, answer: q.text, points: q.points || 0, sure: q.sure, ...cleanAbout(q) }));
+  if (!nums.length) return { title, num_questions: 0, num_choices: 5, answers: [], analysis: [], unsure: [], missing: [], written, from_key: written.length > 0 && [...wr.values()].every((q) => q.fromKey) };
   const n = nums[nums.length - 1];
-  const answers = [], unsure = [], missing = [];
+  const answers = [], unsure = [], missing = [], analysis = [];
   for (let i = 1; i <= n; i++) {
     const q = byNo.get(i);
+    // 분석은 문제지 사진에서 온 것을 씁니다 (정답표 사진에는 문제가 없어서 비어 있음)
+    analysis.push(about.get(i) || cleanAbout(q));
     if (!q) { answers.push(0); missing.push(i); continue; }
     answers.push(q.answer);
     if (!q.answer) missing.push(i); else if (!q.sure) unsure.push(i);
   }
   const choices = Math.max(...nums.map((k) => byNo.get(k).choices));
   return {
-    title, num_questions: n, num_choices: choices >= 5 ? 5 : 4, answers, unsure, missing,
+    title, num_questions: n, num_choices: choices >= 5 ? 5 : 4, answers, analysis: analysis.some((a) => a.kind) ? analysis : [], unsure, missing,
     written,
     from_key: nums.every((k) => byNo.get(k).fromKey) && [...wr.values()].every((q) => q.fromKey),
   };

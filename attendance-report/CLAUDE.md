@@ -23,6 +23,8 @@
   **서술형 배점·점수**: 서술형마다 `points`(배점). 객관식 배점을 따로 안 넣으면 만점 100 = 서술형 배점 합 + 객관식(나머지를 고르게). 학생별 점수는 `exam_submissions.written` (`[{label, score, text, note, graded}]`), 넣는 곳은 결과 화면의 점수 칸 → `submit-for`·`set-written`. 계산은 `lib/exam.js` 의 `grade(exam, answers, written)`.
   **종이 답안지 사진 채점**: 결과 화면의 「📷 사진」. 객관식은 `omr-read.js` 가 **브라우저 안에서** 읽습니다(AI·요금 없음): 네 모서리 검은 네모로 사진을 펴고 칸의 어두운 정도를 잽니다. 칸 위치는 `omr.html` 을 숨겨 띄워 재 오므로 답안지 모양을 바꿔도 따로 고칠 곳이 없습니다. 맨 위 검은 띠(`.code`)는 시험 표식 — 다른 시험·옛 답안지를 걸러 냅니다. **`.mark`·`.code`·`.row i`·`.col .th` 클래스 이름을 바꾸면 사진 채점이 깨집니다.**
   서술형은 같은 사진을 `api/exam-scan.js` 의 `written` → `lib/scan.js` `gradeWritten()` 이 Claude 에게 보여 쓴 글과 점수를 **제안**받습니다(학생당 1회 요금). 제안은 칸에만 채우고, **선생님이 확인해 저장해야** 점수가 됩니다 — 자동 저장으로 바꾸지 말 것. 채점 지침은 `gradeGuideline()`.
+  **학생이 직접 찍어 내기**: 학생앱 OMR 화면의 「📷 종이 답안지 찍어서 채우기」 — `omr-read.js` 가 폰 안에서 칠한 번호를 읽어 칸에 채우고, 학생이 확인한 뒤 「답안 내기」. 배점 있는 서술형이 있으면 사진을 같이 보내 `api/student.js` 가 `gradeWritten()` 으로 **가채점**(`ai: true`)합니다. 선생님이 결과 화면에서 「서술형 저장」을 누르면 확정(`graded: true`)됩니다. AI 가 실패해도 객관식은 채점해 저장합니다.
+  **분석**: 사진으로 시험을 만들 때 문항마다 유형·난이도·출제 포인트가 `exams.analysis` (`[{kind, level, point}]`)에 들어갑니다. 유형 목록은 `lib/exam.js` 의 `KINDS`. 학생앱 결과 화면이 유형별 정답률 · 틀린 문항 · 시험지 분석 · 반 평균을 보여 줍니다(`examOverview`·`resultAnalysis`). **반 통계는 응시 `MIN_CLASS`(3)명 이상일 때만** 내려줍니다 — 친구 한 명의 답이 드러나지 않게. 줄이지 말 것.
   고친 뒤 점검: `node scripts/verify/exam-unit.mjs` · `node scripts/verify/scan-unit.mjs` (둘 다 진짜 Claude 를 부르지 않습니다).
 - **레벨테스트** `leveltest.html`+`api/leveltest.js` — 따로 떠 있는 레벨테스트 앱의 **선생님 화면만** 여기로 옮긴 것.
   신청 확인 · 학생 추가 · 응시 코드 발급 · **응시 링크·결과지를 학부모에게 문자로 바로**(솔라피 일반 문자, `lib/solapi.js` 의 `sendSms`).

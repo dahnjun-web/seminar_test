@@ -103,6 +103,28 @@ r = await STU("ben01", "1111", { action: "exams" });
 check("★ 학생 쪽 응답에 서술형 모범답안이 없다", r.code === 200 && !JSON.stringify(r.body).includes("important"), r.body);
 r = await STU("ben01", "1111", { action: "exam-result", exam_id: id });
 check("★ 학생 결과에도 모범답안이 없다", !JSON.stringify(r.body).includes("important"), r.body);
+// ── 문항 분석 · 학생 결과 분석 ──
+const AN = [{ kind: "빈칸", level: "상", point: "연결어" }, { kind: "빈칸", level: "중", point: "p2" }, { kind: "어법", level: "중", point: "p3" }, { kind: "없는유형", level: "?", point: "x".repeat(80) }];
+r = await POST({ action: "save-exam", title: "분석 있는 시험", num_questions: 5, num_choices: 5, answers: "12345", status: "진행", analysis: AN });
+const aid = r.body.exam.id;
+check("문항 분석 저장: 문항 수만큼 채우고 모르는 유형은 기타", r.body.exam.analysis.length === 5 && r.body.exam.analysis[3].kind === "기타" && r.body.exam.analysis[3].level === "" && r.body.exam.analysis[3].point.length === 40 && r.body.exam.analysis[4].kind === "", r.body.exam.analysis);
+r = await STU("ben01", "1111", { action: "exam-submit", exam_id: aid, answers: [1, 5, 3, 4, 5] });
+let ra = r.body.result;
+check("결과 분석: 유형별 정답률 (빈칸 1/2 · 어법 1/1) · 약한 유형", ra.analysis.kinds.find((k) => k.kind === "빈칸").rate === 50 && ra.analysis.kinds.find((k) => k.kind === "어법").rate === 100 && ra.analysis.weak.join() === "빈칸", ra.analysis);
+check("결과 문항에 유형·난이도·포인트", ra.items[0].kind === "빈칸" && ra.items[0].level === "상" && ra.items[0].point === "연결어", ra.items[0]);
+check("시험지 분석: 유형별·난이도별 문항 수", ra.overview.kinds.find((k) => k.name === "빈칸").n === 2 && ra.overview.levels.map((l) => l.name + l.n).join() === "상1,중2", ra.overview);
+check("★ 응시자가 3명보다 적으면 반 통계를 주지 않는다", ra.analysis.class === null && ra.analysis.should_have.length === 0, ra.analysis);
+await POST({ action: "submit-for", id: aid, student_id: "s2", answers: [1, 2, 3, 4, 5] });
+await POST({ action: "submit-for", id: aid, student_id: "s3", answers: [1, 2, 3, 4, 1] });
+r = await STU("ben01", "1111", { action: "exam-result", exam_id: aid });
+ra = r.body.result;
+check("3명이 되면 반 평균과 문항별 정답률 (이름은 없음)", ra.analysis.class.count === 3 && ra.analysis.class.average === 86.7 && ra.analysis.class.rates[1] === 67 && !JSON.stringify(ra).includes("나학생"), ra.analysis.class);
+r = await STU("ben03", "3333", { action: "exam-result", exam_id: aid });
+check("반 대부분이 맞힌 문항을 틀리면 먼저 볼 문항으로", r.body.result.analysis.should_have.join() === "", r.body.result.analysis);
+r = await POST({ action: "save-exam", title: "분석 없는 시험", num_questions: 2, answers: "12", status: "진행" });
+r = await STU("ben01", "1111", { action: "exam-submit", exam_id: r.body.exam.id, answers: [1, 2] });
+check("분석 없는 시험은 점수만 (오류 없음)", r.code === 200 && r.body.result.overview === null && r.body.result.analysis.kinds.length === 0, r.body.result);
+await POST({ action: "delete-exam", id: aid });
 // ── 서술형 배점과 점수 ──
 r = await POST({ action: "save-exam", title: "배점 있는 시험", num_questions: 4, num_choices: 5, answers: "1234", status: "진행",
   written: [{ label: "서답형 1", answer: "model one", points: 12 }, { label: "서답형 2", answer: "model two", points: 8.24 }, { label: "참고", answer: "점수 없음" }] });

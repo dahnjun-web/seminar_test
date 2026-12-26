@@ -82,6 +82,16 @@
     .mk { border-radius: 9px; padding: 7px 2px; text-align: center; font-size: 11px; background: #e9f6ef; color: #1d6b3c; }
     .mk.x { background: #fdecea; color: #c0392b; }
     .mk b { display: block; font-size: 15px; }
+    .photo { display: block; width: 100%; padding: 12px; margin: 10px 0 4px; border: 1.5px dashed var(--green); border-radius: 11px; background: #f3faf8; color: var(--green); font: inherit; font-size: 14.5px; font-weight: 600; text-align: center; cursor: pointer; }
+    .pnote { font-size: 12.5px; color: #666; line-height: 1.55; margin: 6px 0 12px; white-space: pre-line; } .pnote.warn { color: #a05a00; }
+    .sec { margin: 18px 0 8px; font-size: 14px; font-weight: 700; color: #333; }
+    .bar2 { display: grid; grid-template-columns: 92px 1fr 64px; gap: 8px; align-items: center; font-size: 12.5px; margin-bottom: 7px; }
+    .bar2 i { display: block; height: 10px; border-radius: 5px; background: #eee; overflow: hidden; } .bar2 i b { display: block; height: 100%; background: var(--green); border-radius: 5px; } .bar2.low i b { background: #d9534f; }
+    .bar2 span:last-child { text-align: right; color: #666; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; } .chips span { background: #f1f3f2; border-radius: 999px; padding: 4px 10px; font-size: 12.5px; color: #444; }
+    .tip { background: #f6faf9; border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.6; color: #333; margin-bottom: 8px; }
+    .wq { border: 1px solid #eee; border-radius: 10px; padding: 9px 11px; margin-bottom: 7px; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+    .wq b { color: #c0392b; } .wq.ok b { color: #1d6b3c; } .wq small { display: block; color: #777; font-size: 12px; }
 
     /* 로그인 */
     .login { background: #fff; border-radius: 16px; padding: 30px 24px; margin-top: 44px; box-shadow: 0 4px 20px rgba(0,0,0,.07); text-align: center; }
@@ -98,6 +108,7 @@
     .toast.show { transform: translateX(-50%) translateY(0);  visibility: visible; transition: transform .3s; }
   </style>
   <script src="/config.js"></script>
+  <script src="/omr-read.js"></script>
 </head>
 <body>
   <div class="header">
@@ -126,6 +137,9 @@
       <div class="card">
         <h2>📝 <span id="omrTitle"></span></h2>
         <div class="hint" id="omrHint"></div>
+        <label class="photo" for="omrPhoto" id="omrPhotoBtn">📷 종이 답안지 찍어서 채우기</label>
+        <input type="file" id="omrPhoto" accept="image/*" multiple hidden onchange="readPhoto(this)">
+        <div class="pnote" id="omrPhotoNote" role="status"></div>
         <div id="omrRows"></div>
         <div class="err" id="omrErr"></div>
         <button class="btn" id="omrSubmit" onclick="submitOmr()">답안 내기</button>
@@ -140,6 +154,7 @@
         <div class="score"><b id="resScore"></b><span id="resSub"></span></div>
         <div class="hint" id="resHint"></div>
         <div class="marks" id="resMarks"></div>
+        <div id="resMore"></div>
         <button class="btn" onclick="closeOmr()">돌아가기</button>
       </div>
     </div>
@@ -247,8 +262,11 @@
   function openOmr(id) {
     var e = (window._exams || []).filter(function (x) { return x.id === id; })[0]; if (!e) return;
     var saved = []; try { saved = JSON.parse(localStorage.getItem(draftKey(id)) || '[]'); } catch (err) {}
-    omr = { exam: e, answers: Array.from({ length: e.num_questions }, function (_, i) { return Number(saved[i]) || 0; }) };
+    omr = { exam: e, photos: [], answers: Array.from({ length: e.num_questions }, function (_, i) { return Number(saved[i]) || 0; }) };
     $('omrTitle').textContent = e.title; $('omrErr').textContent = '';
+    $('omrPhotoNote').className = 'pnote';
+    $('omrPhotoNote').textContent = '종이 답안지에 칠했으면 사진을 찍어 올리세요. 칠한 번호가 아래에 채워져요. 네 모서리의 검은 네모가 다 보이게 찍어요.'
+      + (e.num_written ? '\n서술형이 있는 시험이에요. 사진과 함께 내면 서술형도 바로 가채점돼요 (답안지가 2쪽이면 두 장 다 골라요).' : '');
     drawOmr(); show('omr');
   }
 
@@ -282,16 +300,55 @@
     } else if (!confirm('답안을 냅니다. 내고 나면 고칠 수 없어요.')) return;
     $('omrSubmit').disabled = true;
     try {
-      var d = await api('exam-submit', { exam_id: omr.exam.id, answers: omr.answers });
-      localStorage.removeItem(draftKey(omr.exam.id)); renderResult(d.result);
+      // 서술형이 있고 답안지 사진을 올렸으면 사진도 같이 보냅니다 (서술형 가채점용 · 저장하지 않음)
+      var images = [];
+      if (omr.exam.num_written && omr.photos.length) {
+        $('omrSubmit').textContent = '채점 중… 서술형을 읽는 데 30초쯤 걸려요';
+        for (var k = 0; k < omr.photos.length; k++) images.push(await shrink(omr.photos[k]));
+      }
+      var d = await api('exam-submit', { exam_id: omr.exam.id, answers: omr.answers, images: images });
+      localStorage.removeItem(draftKey(omr.exam.id)); renderResult(d.result, d.written_note);
     } catch (e) { $('omrErr').textContent = e.message; }
-    $('omrSubmit').disabled = false;
+    $('omrSubmit').disabled = false; $('omrSubmit').textContent = '답안 내기';
+  }
+
+  // 사진은 긴 쪽 1600px 로 줄여서 보냅니다
+  function shrink(file) {
+    return new Promise(function (ok, no) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.8));
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); no(new Error('사진을 열 수 없어요. 다시 찍어 주세요.')); };
+      img.src = url;
+    });
+  }
+  // 종이 답안지 사진 → 칠한 번호를 읽어 아래 칸에 채운다 (omr-read.js · 이 폰 안에서 계산)
+  async function readPhoto(inp) {
+    var files = Array.prototype.slice.call(inp.files || []).slice(0, 2); inp.value = '';
+    if (!files.length || !omr) return;
+    var note = $('omrPhotoNote'); note.className = 'pnote'; note.textContent = '답안지를 읽는 중…';
+    try {
+      var geo = await OmrRead.geometry(omr.exam.id), r = null, why = '';
+      for (var f = 0; f < files.length && !r; f++) { try { r = await OmrRead.read(files[f], geo); } catch (err) { why = err.message; } }
+      if (!r) throw new Error(why);
+      omr.answers = r.answers.slice(0, omr.exam.num_questions); omr.photos = files;
+      localStorage.setItem(draftKey(omr.exam.id), JSON.stringify(omr.answers)); drawOmr();
+      var nums = function (a) { return a.slice(0, 12).join(', ') + (a.length > 12 ? ' …' : '') + '번'; }, msg = ['사진에서 ' + r.answers.filter(Boolean).length + '문항을 읽었어요. 내 답안지와 같은지 확인하고 「답안 내기」를 누르세요. 다르면 눌러서 고칠 수 있어요.'];
+      if (r.multi.length) msg.push('⚠️ 두 칸을 칠한 문항(비워 둠): ' + nums(r.multi));
+      if (r.unsure.length) msg.push('⚠️ 흐리게 칠해서 확인이 필요한 문항: ' + nums(r.unsure));
+      if (r.blank.length) msg.push('안 칠한 문항: ' + nums(r.blank));
+      note.className = 'pnote' + (r.multi.length || r.unsure.length ? ' warn' : ''); note.textContent = msg.join('\n');
+      $('omrPhotoBtn').textContent = '📷 다시 찍기';
+    } catch (e) { note.className = 'pnote warn'; note.textContent = e.message; }
   }
 
   async function showResult(id) {
     try { var d = await api('exam-result', { exam_id: id }); renderResult(d.result); } catch (e) { toast(e.message); }
   }
-  function renderResult(r) {
+  function renderResult(r, wnote) {
     $('resTitle').textContent = r.title;
     $('resScore').textContent = r.score + '점';
     $('resSub').textContent = r.num_questions + '문항 중 ' + r.correct + '문항 맞음 · 만점 ' + r.full + '점';
@@ -302,7 +359,48 @@
     }).join('') + (r.written || []).map(function (w) {
       return '<div class="mk' + (w.graded && w.score < w.points ? ' x' : '') + '">' + esc(w.label) + '<b>' + (w.graded ? w.score + '/' + w.points : '채점 전') + '</b>' + (w.answer ? esc(w.answer) : '서술형') + '</div>';
     }).join('');
+    $('resMore').innerHTML = analysisHtml(r, wnote);
     show('omrResult');
+  }
+  // 결과 분석 · 시험지 분석 (문항 분석이 있는 시험만 유형별로 보여 줍니다)
+  function analysisHtml(r, wnote) {
+    var a = r.analysis || {}, h = '';
+    var scored = (r.written || []);
+    if (scored.length) {
+      h += '<div class="sec">서술형</div>' + (wnote ? '<div class="tip">' + esc(wnote) + '</div>' : '');
+      h += scored.map(function (w) {
+        var state = w.graded ? w.score + ' / ' + w.points + '점' : w.ai ? w.score + ' / ' + w.points + '점 (AI 가채점)' : '채점 전';
+        return '<div class="wq' + ((w.graded || w.ai) && w.score >= w.points ? ' ok' : '') + '">' + esc(w.label) + ' · <b>' + state + '</b>'
+          + (w.text ? '<small>내가 쓴 답: ' + esc(w.text) + '</small>' : '') + (w.note ? '<small>' + esc(w.note) + '</small>' : '') + (w.answer ? '<small>모범답안: ' + esc(w.answer) + '</small>' : '') + '</div>';
+      }).join('');
+    }
+    h += '<div class="sec">결과 분석</div>';
+    var tips = [];
+    if (a.class) tips.push('반 평균은 ' + a.class.average + '점이에요 (' + a.class.count + '명 응시). 내 점수는 ' + r.score + '점.');
+    if (a.weak && a.weak.length) tips.push('다시 공부할 유형: ' + a.weak.join(', '));
+    if (a.strong && a.strong.length) tips.push('잘한 유형: ' + a.strong.join(', '));
+    if (a.should_have && a.should_have.length) tips.push('친구들은 많이 맞혔는데 내가 틀린 문항: ' + a.should_have.join(', ') + '번. 이 문항부터 다시 풀어 보세요.');
+    if (!tips.length) tips.push(r.items.every(function (x) { return x.ok; }) ? '객관식을 전부 맞혔어요.' : '틀린 문항을 시험지에서 다시 풀어 보세요.');
+    h += '<div class="tip">' + tips.map(esc).join('<br>') + '</div>';
+    if (a.kinds && a.kinds.length) {
+      h += '<div class="sec">유형별 정답률</div>' + a.kinds.map(function (k) {
+        return '<div class="bar2' + (k.rate < 60 ? ' low' : '') + '"><span>' + esc(k.kind) + '</span><i><b style="width:' + k.rate + '%"></b></i><span>' + k.correct + '/' + k.total + ' · ' + k.rate + '%</span></div>';
+      }).join('');
+    }
+    var wrong = r.items.filter(function (x) { return !x.ok; });
+    if (wrong.length && wrong.some(function (x) { return x.kind; })) {
+      h += '<div class="sec">틀린 문항</div>' + wrong.map(function (x) {
+        var rate = a.class ? a.class.rates[x.no - 1] : null;
+        return '<div class="wq"><b>' + x.no + '번</b> ' + esc([x.kind, x.level ? '난이도 ' + x.level : ''].filter(Boolean).join(' · '))
+          + (x.point ? '<small>' + esc(x.point) + '</small>' : '') + (rate != null ? '<small>반 정답률 ' + rate + '%</small>' : '') + '</div>';
+      }).join('');
+    }
+    var o = r.overview;
+    if (o) {
+      h += '<div class="sec">시험지 분석</div><div class="chips">' + o.kinds.map(function (k) { return '<span>' + esc(k.name) + ' ' + k.n + '문항</span>'; }).join('') + '</div>';
+      if (o.levels.length) h += '<div class="chips" style="margin-top:6px">' + o.levels.map(function (k) { return '<span>난이도 ' + esc(k.name) + ' ' + k.n + '문항</span>'; }).join('') + '</div>';
+    }
+    return h;
   }
   async function closeOmr() { omr = null; show('home'); await loadExams(); }
 

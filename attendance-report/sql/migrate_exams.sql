@@ -55,3 +55,7 @@ alter table exams add column if not exists written jsonb not null default '[]'::
 --    [{"label":"서답형 1","score":4.5,"text":"학생이 쓴 글","note":"감점 이유","graded":true}, …]
 --    exams.written 의 각 문항에는 "points"(배점)가 붙습니다 — jsonb 라 칸을 더 만들지 않습니다.
 alter table exam_submissions add column if not exists written jsonb not null default '[]'::jsonb;
+
+-- ── 2026-12-26 추가: 문항 분석 (유형 · 난이도 · 출제 포인트) — 학생앱의 시험지 분석·결과 분석에 씁니다 ──
+--    [{"kind":"빈칸","level":"중","point":"글의 흐름에 맞는 연결어"}, …]  (객관식 문항 수만큼 · 없으면 빈 배열)
+alter table exams add column if not exists analysis jsonb not null default '[]'::jsonb;
