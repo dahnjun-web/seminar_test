@@ -25,7 +25,21 @@ let d = mergePages([
 check("두 장을 합친다 (1~5번)", d.num_questions === 5 && d.answers.join("") === "31402" && d.title === "고1 기말", d);
 check("확신 낮은 문항 · 빠진 문항을 따로 알려 준다", d.unsure.join() === "2" && d.missing.join() === "4", d);
 check("같은 번호는 확신 있는 쪽", d.answers[2] === 4);
-check("서술형은 OMR 에 넣지 않고 알려 준다", d.written.join() === "1" && d.from_key === false, d);
+check("서술형은 OMR 번호와 따로 모은다", d.written.length === 1 && d.written[0].label === "서술형 1" && d.from_key === false, d);
+const w = (no, label, text, sure = true) => ({ no, type: "written", label, text, sure });
+p = parsePage(JSON.stringify({ kind: "exam", title: "", questions: [w(2, " [서답형  2] ", "  It is  important\nto read. "), w(3, "", ""), w(4, "서답형 4", "x".repeat(900))] }));
+check("서술형: 이름표·모범답안을 다듬는다", p.questions[0].label === "서답형 2" && p.questions[0].text === "It is important to read." && p.questions[0].sure === true, p.questions[0]);
+check("서술형: 이름표가 없으면 번호로 · 답이 없으면 확신 없음", p.questions[1].label === "서술형 3" && p.questions[1].sure === false && p.questions[2].text.length === 600, p.questions);
+d = mergePages([
+  { kind: "exam", title: "", questions: [q(1, 3), w(2, "서답형 2", "second"), w(1, "서답형 1", "", false)] },
+  { kind: "exam", title: "", questions: [q(2, 4), w(1, "서답형1", "first"), w(3, "서답형 3", "third", false)] },
+]);
+check("두 장의 서술형을 번호 순서로 합친다 (객관식 1번과 서답형 1은 다른 문항)", d.num_questions === 2 && d.answers.join("") === "34" && d.written.map((x) => x.answer).join() === "first,second,third", d);
+check("서술형도 확신 낮은 것을 표시한다", d.written[2].sure === false && d.written[0].sure === true, d.written);
+d = mergePages([{ kind: "exam", title: "", questions: [q(1, 3), w(1, "서답형 1", "solved")] }, { kind: "answer_key", title: "", questions: [q(1, 2), w(1, "서답형 1", "from key", false)] }]);
+check("서술형도 정답표 사진이 앞선다", d.written[0].answer === "from key" && d.written[0].sure === true && d.from_key === true, d);
+d = mergePages([{ kind: "exam", title: "", questions: [w(1, "서답형 1", "only")] }]);
+check("서술형만 있는 사진도 버리지 않는다", d.num_questions === 0 && d.written.length === 1, d);
 d = mergePages([{ kind: "exam", title: "", questions: [q(1, 3), q(2, 1)] }, { kind: "answer_key", title: "", questions: [q(1, 2, false), q(2, 1, false)] }]);
 check("정답표 사진이 푼 답보다 앞선다", d.answers.join("") === "21" && d.unsure.length === 0, d);
 d = mergePages([{ kind: "answer_key", title: "", questions: [q(1, 2, true, "mc", 4), q(2, 1, true, "mc", 4)] }]);
@@ -49,6 +63,8 @@ r = await call({ action: "page", image: IMG });
 check("키 오류는 사람이 읽을 말로", r.code === 502 && /ANTHROPIC_API_KEY/.test(r.body.error) && !/authentication_error/.test(r.body.error), r.body);
 r = await call({ action: "merge", pages: [{ kind: "exam", title: "<b>", questions: [q(1, 3), { no: 2, type: "mc", choices: 5, answer: "7; drop", sure: true }] }] });
 check("합치기는 화면이 보낸 값을 다시 다듬는다", r.code === 200 && r.body.draft.answers.join("") === "30" && r.body.draft.missing.join() === "2", r.body);
+r = await call({ action: "merge", pages: [{ kind: "exam", title: "", questions: [q(1, 3), { no: 1, type: "written", label: "<b>서답형 1</b>", text: "ok", sure: true }] }] });
+check("합치기: 서술형 이름표의 꺾쇠를 버린다", r.body.draft.written[0].label === "b서답형 1/b" && r.body.draft.written[0].answer === "ok", r.body);
 r = await call({}, "GET");
 check("GET 은 405", r.code === 405);
 delete process.env.ANTHROPIC_API_KEY;

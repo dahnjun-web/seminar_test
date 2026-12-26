@@ -14,7 +14,7 @@
 
 import { select, insert, patch, remove, upsert, dbConfigured, DbInputError } from "../lib/db.js";
 import { byRoster } from "../lib/roster.js";
-import { cleanExam, grade, questionStats, STATUSES } from "../lib/exam.js";
+import { cleanExam, grade, questionStats, writtenLines, STATUSES } from "../lib/exam.js";
 
 const one = async (id) => (await select("exams", `id=eq.${encodeURIComponent(id)}&limit=1`))[0] || null;
 const avg = (xs) => (xs.length ? Math.round((xs.reduce((s, x) => s + x, 0) / xs.length) * 10) / 10 : null);
@@ -36,7 +36,7 @@ export default async function handler(req, res) {
             const mine = subs.filter((s) => s.exam_id === e.id);
             return {
               id: e.id, title: e.title, num_questions: e.num_questions, num_choices: e.num_choices, status: e.status,
-              show_answers: e.show_answers, target_teacher: e.target_teacher, created_at: e.created_at,
+              show_answers: e.show_answers, target_teacher: e.target_teacher, created_at: e.created_at, num_written: (e.written || []).length,
               submitted: mine.length, average: avg(mine.map((s) => Number(s.score))),
             };
           }),
@@ -46,11 +46,13 @@ export default async function handler(req, res) {
       const exam = id ? await one(id) : null;
       if (!exam) return res.status(404).json({ error: "시험을 찾을 수 없어요. 목록을 새로 고쳐 주세요." });
 
-      if (action === "exam") return res.status(200).json({ exam });
+      if (action === "exam") return res.status(200).json({ exam: { ...exam, written: (exam.written || []).map((w) => ({ ...w, auto_lines: writtenLines(w) })) } });
 
       if (action === "sheet") {
         // 인쇄용 답안지에는 정답이 필요 없습니다 — 내려주지 않습니다
-        return res.status(200).json({ exam: { id: exam.id, title: exam.title, num_questions: exam.num_questions, num_choices: exam.num_choices } });
+        //   서술형은 이름표와 줄 수만 (모범답안은 빼고)
+        const written = (exam.written || []).map((w) => ({ label: w.label, lines: writtenLines(w) }));
+        return res.status(200).json({ exam: { id: exam.id, title: exam.title, num_questions: exam.num_questions, num_choices: exam.num_choices, written } });
       }
 
       if (action === "results") {

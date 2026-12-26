@@ -47,6 +47,13 @@
   .q b { display:block; font-size:14px; } .q.low { background:#fdecea; border-color:#f3c5bd; } .q.mid { background:#fff6e0; border-color:#f0dca6; }
   .scan { border:1px dashed #b9c9c6; background:#f6faf9; border-radius:10px; padding:12px; margin:10px 0 14px; }
   .scan label.btn { margin:0; font-weight:400; }
+  .shots { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+  .shot { display:flex; gap:8px; align-items:center; justify-content:space-between; background:#fff; border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:13px; }
+  .shot.fail { border-color:#f3c5bd; background:#fdecea; } .shot span { flex:1; min-width:0; overflow-wrap:anywhere; } .shot button { padding:4px 9px; font-size:12.5px; }
+  .wrow { display:grid; grid-template-columns:130px 1fr 96px auto; gap:6px; margin-bottom:6px; align-items:start; }
+  .wrow textarea { min-height:38px; font-family:inherit; letter-spacing:0; resize:vertical; } .wrow.unsure textarea { border-color:#e0b84a; background:#fffaf0; }
+  @media (max-width:600px) { .wrow { grid-template-columns:1fr 96px auto; } .wrow textarea { grid-column:1 / -1; grid-row:2; } }
+  .wlist { margin:6px 0 14px; padding-left:0; list-style:none; font-size:13.5px; line-height:1.6; } .wlist b { display:inline-block; min-width:76px; }
   .warn { border:1px solid #f0dca6; background:#fff6e0; border-radius:8px; padding:10px 12px; font-size:13.5px; line-height:1.6; white-space:pre-line; }
   .cells { font-family:ui-monospace,Menlo,monospace; font-size:12.5px; letter-spacing:1px; white-space:nowrap; }
   .cells i { font-style:normal; color:var(--red); font-weight:700; }
@@ -62,13 +69,14 @@
 <main>
   <section class="card" id="form-card">
     <div class="bar"><h2 id="form-title">새 시험 만들기</h2><button class="quiet" id="form-reset" hidden>새 시험으로</button></div>
-    <p class="muted">시험지는 종이로 풀고, 답만 학생 휴대폰의 OMR 화면에 표시해 냅니다. 내는 즉시 채점됩니다.</p>
+    <p class="muted">시험지는 종이로 풀고, 객관식 답만 학생 휴대폰의 OMR 화면에 표시해 냅니다. 내는 즉시 채점됩니다. 서술형이 있으면 종이 답안지를 뽑아 쓰게 합니다.</p>
     <div class="scan">
       <div class="bar" style="margin:0">
-        <div><b>📷 시험지 사진으로 만들기</b><span class="small">시험지를 한 쪽씩 찍어 올리면 문항 수와 정답을 AI가 채워 줍니다. 정답표(답지) 사진을 올리면 그대로 읽습니다.</span></div>
+        <div><b>📷 시험지 사진으로 만들기</b><span class="small">시험지를 한 쪽씩 찍어 올리면 객관식·서술형 문항과 정답을 AI가 채워 줍니다. 여러 장이면 한꺼번에 고르거나, 한 장씩 여러 번 올려도 아래에 쌓입니다. 정답표(답지) 사진은 그대로 읽습니다.</span></div>
         <label class="btn ghost" for="scan-file" id="scan-btn">사진 고르기</label>
         <input type="file" id="scan-file" accept="image/*" multiple hidden>
       </div>
+      <div class="shots" id="scan-list"></div>
       <div class="msg" id="scan-msg" role="status"></div>
       <div class="warn" id="scan-warn" hidden></div>
     </div>
@@ -81,6 +89,9 @@
       </div>
       <label for="f-a">정답표 <span class="muted" id="f-count"></span></label>
       <textarea id="f-a" inputmode="numeric" placeholder="1번부터 차례로 정답 번호를 붙여 씁니다. 예: 31425 24153 …  (띄어쓰기·줄바꿈은 무시)"></textarea>
+      <div class="bar" style="margin:14px 0 6px"><label style="margin:0">서술형 문항 <span class="muted" id="w-count"></span></label><button type="button" class="ghost" id="w-add">서술형 추가</button></div>
+      <p class="muted" style="margin:0 0 8px">서술형은 자동으로 채점하지 않습니다. 종이 답안지에 답 쓰는 칸이 생기고, 정답지에 모범답안이 나옵니다.</p>
+      <div id="w-rows"></div>
       <div class="bar" style="margin-top:10px">
         <label class="check"><input type="checkbox" id="f-show"> 답을 낸 학생에게 정답 번호도 보여 주기</label>
         <div class="acts"><button type="submit" id="f-save">저장</button></div>
@@ -101,6 +112,7 @@
     <h2>문항별 정답률</h2>
     <p class="muted">빨강은 정답률 50% 미만, 노랑은 70% 미만입니다. 아래 작은 글씨는 가장 많이 고른 오답입니다.</p>
     <div class="qs" id="res-qs"></div>
+    <div id="res-written" hidden><h2 style="margin-top:18px">서술형 모범답안</h2><ul class="wlist" id="res-wlist"></ul></div>
     <h2 style="margin-top:18px">학생별</h2>
     <p class="muted">종이 OMR로 본 학생은 「답 넣기」 칸에 고른 번호를 차례로 적고 저장하면 채점됩니다. 안 고른 문항은 0.</p>
     <div class="msg" id="res-msg" role="status"></div>
@@ -127,8 +139,28 @@
   $('f-a').addEventListener('input', countAnswers); $('f-n').addEventListener('input', countAnswers);
 
   function resetForm() {
-    editing = null; $('form').reset(); $('f-n').value = 20; $('form-title').textContent = '새 시험 만들기'; $('form-reset').hidden = true; countAnswers(); say('form-msg', ''); $('scan-warn').hidden = true; say('scan-msg', '');
+    editing = null; $('form').reset(); $('f-n').value = 20; $('form-title').textContent = '새 시험 만들기'; $('form-reset').hidden = true; countAnswers(); say('form-msg', ''); $('scan-warn').hidden = true; say('scan-msg', ''); setW([]); shots = []; drawShots();
   }
+
+  // ── 서술형 문항 줄 ─────────────────────────────────────
+  function addW(w) {
+    w = w || {}; var row = document.createElement('div'); row.className = 'wrow' + (w.sure === false ? ' unsure' : '');
+    var opts = '<option value="0">줄 수 자동</option>'; for (var i = 1; i <= 6; i++) opts += '<option value="' + i + '">' + i + '줄</option>';
+    row.innerHTML = '<input class="w-label" maxlength="20" aria-label="서술형 이름" placeholder="예: 서답형 1">'
+      + '<textarea class="w-answer" maxlength="600" aria-label="모범답안" placeholder="모범답안 (비워 둬도 됩니다)"></textarea>'
+      + '<select class="w-lines" aria-label="답안지 줄 수">' + opts + '</select><button type="button" class="quiet w-del" aria-label="이 서술형 지우기">지우기</button>';
+    row.querySelector('.w-label').value = w.label || ''; row.querySelector('.w-answer').value = w.answer || ''; row.querySelector('.w-lines').value = String(w.lines || 0);
+    $('w-rows').appendChild(row); countW(); return row;
+  }
+  function readW() {
+    return Array.prototype.map.call($('w-rows').querySelectorAll('.wrow'), function (r) {
+      return { label: r.querySelector('.w-label').value, answer: r.querySelector('.w-answer').value, lines: Number(r.querySelector('.w-lines').value) };
+    });
+  }
+  function setW(list) { $('w-rows').innerHTML = ''; (list || []).forEach(addW); countW(); }
+  function countW() { var n = $('w-rows').children.length; $('w-count').textContent = n ? '(' + n + '문항)' : '(없음)'; }
+  $('w-add').onclick = function () { if ($('w-rows').children.length >= 30) return say('form-msg', '서술형은 30문항까지 넣을 수 있습니다.'); addW({ label: '서답형 ' + ($('w-rows').children.length + 1) }).querySelector('.w-answer').focus(); };
+  $('w-rows').addEventListener('click', function (ev) { var b = ev.target.closest('.w-del'); if (b) { b.closest('.wrow').remove(); countW(); } });
   $('form-reset').onclick = resetForm;
 
   // ── 시험지 사진 → 초안 ──────────────────────────────────
@@ -154,49 +186,82 @@
   }
   var list = function (a) { return a.slice(0, 20).join(', ') + (a.length > 20 ? ' …' : '') + '번'; };
 
-  $('scan-file').addEventListener('change', async function () {
-    var files = Array.prototype.slice.call(this.files || []); this.value = '';
-    if (!files.length || busy) return;
-    if (files.length > 12) { say('scan-msg', '한 번에 12장까지 올릴 수 있어요.'); return; }
-    busy = true; $('scan-btn').style.opacity = .5; $('scan-warn').hidden = true;
-    var done = 0, pages = [], failed = [];
-    var tick = function () { say('scan-msg', '사진 ' + files.length + '장 중 ' + done + '장 읽음… 문제를 직접 푸느라 장당 1분쯤 걸립니다. 화면을 닫지 마세요.', true); };
+  // 올린 사진은 여기 쌓입니다. 한 장씩 여러 번 올려도 전부 합쳐서 시험 하나로 만듭니다.
+  var shots = [], shotSeq = 0;
+  function drawShots() {
+    $('scan-list').innerHTML = shots.map(function (s, i) {
+      var what = s.state === 'wait' ? '읽는 중…' : s.state === 'fail' ? '읽지 못함: ' + s.err
+        : (s.page.kind === 'answer_key' ? '정답표 · ' : '') + '객관식 ' + s.page.questions.filter(function (q) { return q.type === 'mc'; }).length + '문항 · 서술형 ' + s.page.questions.filter(function (q) { return q.type === 'written'; }).length + '문항';
+      return '<div class="shot' + (s.state === 'fail' ? ' fail' : '') + '"><span><b>' + (i + 1) + '번째 사진</b> ' + esc(what) + '</span>'
+        + (s.state === 'fail' ? '<button type="button" class="ghost" data-shot="retry" data-id="' + s.id + '">다시 읽기</button>' : '')
+        + (s.state !== 'wait' ? '<button type="button" class="quiet" data-shot="drop" data-id="' + s.id + '" aria-label="' + (i + 1) + '번째 사진 빼기">빼기</button>' : '') + '</div>';
+    }).join('');
+    $('scan-btn').textContent = shots.length ? '사진 더 추가' : '사진 고르기';
+  }
+  async function readShots(todo) {
+    busy = true; $('scan-btn').style.opacity = .5;
+    todo.forEach(function (s) { s.state = 'wait'; s.err = ''; }); drawShots();
+    var left = todo.length;
+    var tick = function () { say('scan-msg', '사진 ' + left + '장을 읽는 중… 문제를 직접 푸느라 장당 1분까지 걸릴 수 있습니다. 화면을 닫지 마세요.', true); };
     tick();
     // 한 번에 3장씩만 보냅니다
-    var queue = files.map(function (f, i) { return { f: f, i: i }; });
+    var queue = todo.slice();
     async function worker() {
-      for (var job; (job = queue.shift());) {
-        try { pages[job.i] = (await scanPost({ action: 'page', image: await shrink(job.f) })).page; }
-        catch (err) { failed.push((job.i + 1) + '번째 사진: ' + err.message); }
-        done++; tick();
+      for (var s; (s = queue.shift());) {
+        try { s.page = (await scanPost({ action: 'page', image: await shrink(s.file) })).page; s.state = 'done'; }
+        catch (err) { s.state = 'fail'; s.err = err.message; }
+        left--; drawShots(); if (left) tick();
       }
     }
     await Promise.all([worker(), worker(), worker()]);
-    try {
-      var got = pages.filter(Boolean);
-      if (!got.length) throw new Error(failed.join('\n') || '사진에서 문항을 찾지 못했어요.');
-      var d = (await scanPost({ action: 'merge', pages: got })).draft;
-      if (!d.num_questions) throw new Error('사진에서 객관식 문항을 찾지 못했어요. 문제 번호와 선택지가 보이게 다시 찍어 주세요.');
-      editing = null; $('form-title').textContent = '새 시험 만들기 (사진에서 읽은 초안)'; $('form-reset').hidden = false;
-      if (d.title && !$('f-title').value) $('f-title').value = d.title;
-      $('f-n').value = d.num_questions; $('f-c').value = d.num_choices;
-      $('f-a').value = d.answers.join('').replace(/(.{5})/g, '$1 ').trim(); countAnswers();
-      var w = [d.from_key ? '정답표 사진에서 읽은 정답입니다. 옮겨 적다 틀린 곳이 없는지 한 번 훑어보세요.' : '⚠️ AI가 직접 풀어서 낸 정답입니다. 틀릴 수 있으니 저장하기 전에 꼭 확인하세요.'];
-      if (d.unsure.length) w.push('· 확신이 낮은 문항: ' + list(d.unsure));
-      if (d.missing.length) w.push('· 답을 못 낸 문항(정답표에 0으로 들어감, 직접 고쳐야 시험을 열 수 있어요): ' + list(d.missing));
-      if (d.written.length) w.push('· 서술형 ' + d.written.length + '문항은 OMR에 넣지 않았습니다.');
-      if (failed.length) w.push('· 읽지 못한 사진이 있습니다.\n  ' + failed.join('\n  '));
-      $('scan-warn').textContent = w.join('\n'); $('scan-warn').hidden = false;
-      say('scan-msg', '객관식 ' + d.num_questions + '문항을 채웠습니다. 아래 정답표를 확인하고 저장하세요.', true);
-    } catch (err) { say('scan-msg', err.message); }
+    await applyDraft();
     busy = false; $('scan-btn').style.opacity = 1;
+  }
+  // 읽은 사진 전부를 합쳐 아래 칸에 채웁니다.
+  async function applyDraft() {
+    try {
+      var got = shots.filter(function (s) { return s.state === 'done'; }).map(function (s) { return s.page; });
+      var failed = shots.filter(function (s) { return s.state === 'fail'; }).length;
+      $('scan-warn').hidden = true;
+      if (!got.length) return say('scan-msg', shots.length ? '읽은 사진이 없습니다. 「다시 읽기」를 누르거나 더 밝고 반듯하게 찍어 올려 주세요.' : '');
+      var d = (await scanPost({ action: 'merge', pages: got })).draft;
+      if (!d.num_questions && !d.written.length) throw new Error('사진에서 문항을 찾지 못했어요. 문제 번호와 선택지가 보이게 다시 찍어 주세요.');
+      editing = null; $('form-title').textContent = '새 시험 만들기 (사진 ' + got.length + '장에서 읽은 초안)'; $('form-reset').hidden = false;
+      if (d.title && !$('f-title').value) $('f-title').value = d.title;
+      if (d.num_questions) { $('f-n').value = d.num_questions; $('f-c').value = d.num_choices; $('f-a').value = d.answers.join('').replace(/(.{5})/g, '$1 ').trim(); }
+      countAnswers(); setW(d.written);
+      var w = [d.from_key ? '정답표 사진에서 읽은 정답입니다. 옮겨 적다 틀린 곳이 없는지 한 번 훑어보세요.' : '⚠️ AI가 직접 풀어서 낸 정답입니다. 틀릴 수 있으니 저장하기 전에 꼭 확인하세요.'];
+      if (!d.num_questions) w.push('· 객관식 문항은 찾지 못했습니다. 문항 수와 정답표를 직접 넣어 주세요.');
+      if (d.unsure.length) w.push('· 확신이 낮은 객관식: ' + list(d.unsure));
+      if (d.missing.length) w.push('· 답을 못 낸 객관식(정답표에 0으로 들어감, 직접 고쳐야 시험을 열 수 있어요): ' + list(d.missing));
+      var wu = d.written.filter(function (x) { return !x.sure; }).map(function (x) { return x.label; });
+      if (wu.length) w.push('· 모범답안을 확인해야 할 서술형(노란 칸): ' + wu.join(', '));
+      if (failed) w.push('· 읽지 못한 사진이 ' + failed + '장 있습니다. 위 목록에서 「다시 읽기」를 눌러 주세요.');
+      $('scan-warn').textContent = w.join('\n'); $('scan-warn').hidden = false;
+      say('scan-msg', '사진 ' + got.length + '장에서 객관식 ' + d.num_questions + '문항, 서술형 ' + d.written.length + '문항을 채웠습니다. 아래에서 확인하고 저장하세요.', true);
+    } catch (err) { say('scan-msg', err.message); }
+  }
+  $('scan-file').addEventListener('change', function () {
+    var files = Array.prototype.slice.call(this.files || []); this.value = '';
+    if (!files.length) return;
+    if (busy) return say('scan-msg', '지금 사진을 읽는 중입니다. 끝난 뒤에 더 추가해 주세요.');
+    if (shots.length + files.length > 12) return say('scan-msg', '사진은 한 시험에 12장까지 올릴 수 있어요. (지금 ' + shots.length + '장)');
+    var added = files.map(function (f) { return { id: ++shotSeq, file: f, state: 'wait', page: null, err: '' }; });
+    shots = shots.concat(added); readShots(added);
+  });
+  $('scan-list').addEventListener('click', async function (ev) {
+    var b = ev.target.closest('button[data-shot]'); if (!b || busy) return;
+    var s = shots.filter(function (x) { return x.id === Number(b.dataset.id); })[0]; if (!s) return;
+    if (b.dataset.shot === 'retry') return readShots([s]);
+    shots = shots.filter(function (x) { return x !== s; }); drawShots();
+    busy = true; await applyDraft(); busy = false;
   });
 
   $('form').addEventListener('submit', async function (e) {
     e.preventDefault(); if (busy) return; busy = true; $('f-save').disabled = true;
     try {
       var d = await post({ action: 'save-exam', id: editing ? editing.id : undefined, title: $('f-title').value, num_questions: $('f-n').value, num_choices: $('f-c').value,
-        answers: $('f-a').value, status: editing ? editing.status : '준비', show_answers: $('f-show').checked, target_teacher: $('f-t').value });
+        answers: $('f-a').value, written: readW(), status: editing ? editing.status : '준비', show_answers: $('f-show').checked, target_teacher: $('f-t').value });
       var note = d.regraded ? ' 이미 낸 ' + d.regraded + '명을 새 정답으로 다시 채점했습니다.' : '';
       resetForm(); say('form-msg', '저장했습니다.' + note + ' 아래 목록에서 「시험 열기」를 누르면 학생 화면에 나타납니다.', true);
       await loadList(); if (openId) await loadResults();
@@ -219,12 +284,13 @@
       if (!d.exams.length) { $('list').innerHTML = '<tr><td colspan="5" class="empty">아직 만든 시험이 없습니다. 위에서 시험 이름과 정답표를 넣고 저장하세요.</td></tr>'; return; }
       $('list').innerHTML = d.exams.map(function (e) {
         var next = e.status === '준비' ? ['진행', '시험 열기'] : e.status === '진행' ? ['마감', '마감하기'] : ['진행', '다시 열기'];
-        return '<tr><td><b>' + esc(e.title) + '</b><span class="small">' + e.num_questions + '문항 · ' + e.num_choices + '지선다' + (e.target_teacher ? ' · ' + esc(e.target_teacher) + ' 선생님 학생' : '') + '</span></td>'
+        return '<tr><td><b>' + esc(e.title) + '</b><span class="small">' + '객관식 ' + e.num_questions + '문항 · ' + e.num_choices + '지선다' + (e.num_written ? ' · 서술형 ' + e.num_written + '문항' : '') + (e.target_teacher ? ' · ' + esc(e.target_teacher) + ' 선생님 학생' : '') + '</span></td>'
           + '<td>' + pill(e.status) + '</td><td>' + e.submitted + '명</td><td>' + (e.average == null ? '-' : e.average + '점') + '</td>'
           + '<td><div class="acts">'
           + '<button data-act="status" data-id="' + e.id + '" data-to="' + next[0] + '">' + next[1] + '</button>'
           + '<button class="ghost" data-act="results" data-id="' + e.id + '">결과 보기</button>'
-          + '<a class="btn ghost" href="/omr.html?id=' + e.id + '" target="_blank" rel="noopener">종이 OMR 인쇄</a>'
+          + '<a class="btn ghost" href="/omr.html?id=' + e.id + '" target="_blank" rel="noopener">답안지 인쇄·PDF</a>'
+          + '<a class="btn ghost" href="/omr.html?id=' + e.id + '&key=1" target="_blank" rel="noopener">정답지</a>'
           + '<button class="quiet" data-act="edit" data-id="' + e.id + '">고치기</button>'
           + '<button class="quiet" data-act="delete" data-id="' + e.id + '" data-title="' + esc(e.title) + '" data-n="' + e.submitted + '">지우기</button>'
           + '</div></td></tr>';
@@ -243,7 +309,7 @@
       else if (act === 'edit') {
         var d = await get('action=exam&id=' + id); editing = d.exam;
         $('f-title').value = editing.title; $('f-n').value = editing.num_questions; $('f-c').value = editing.num_choices; $('f-t').value = editing.target_teacher || '';
-        $('f-a').value = (editing.answers || []).join('').replace(/(.{5})/g, '$1 ').trim(); $('f-show').checked = editing.show_answers;
+        $('f-a').value = (editing.answers || []).join('').replace(/(.{5})/g, '$1 ').trim(); $('f-show').checked = editing.show_answers; setW(editing.written); shots = []; drawShots(); $('scan-warn').hidden = true; say('scan-msg', '');
         $('form-title').textContent = '시험 고치기: ' + editing.title; $('form-reset').hidden = false; countAnswers();
         say('form-msg', '정답표를 고쳐 저장하면 이미 낸 학생도 새 정답으로 다시 채점됩니다.', true); $('form-card').scrollIntoView({ behavior: 'smooth' });
       }
@@ -269,6 +335,9 @@
         var cls = q.rate == null ? '' : q.rate < 50 ? ' low' : q.rate < 70 ? ' mid' : '';
         return '<div class="q' + cls + '"><span>' + q.no + '번</span><b>' + (q.rate == null ? '-' : q.rate + '%') + '</b><span class="small">' + (q.top_wrong ? (q.top_wrong.choice ? q.top_wrong.choice + '번' : '안 고름') + ' ' + q.top_wrong.count + '명' : '&nbsp;') + '</span></div>';
       }).join('');
+      var ws = e.written || [];
+      $('res-written').hidden = !ws.length;
+      $('res-wlist').innerHTML = ws.map(function (w) { return '<li><b>' + esc(w.label) + '</b> ' + (w.answer ? esc(w.answer) : '<span class="muted">(모범답안 없음)</span>') + '</li>'; }).join('');
       $('res-rows').innerHTML = d.rows.length ? d.rows.map(function (r) {
         var sub = r.submission, who = '<b>' + esc(r.name) + '</b><span class="small">' + esc([r.student_code, r.grade].filter(Boolean).join(' · ')) + '</span>';
         if (!sub) return '<tr><td>' + who + '</td><td colspan="2" class="muted">아직 안 냄</td>'
@@ -300,7 +369,7 @@
   $('reload').onclick = loadList; $('res-reload').onclick = loadResults;
   $('res-close').onclick = function () { openId = null; $('res-card').hidden = true; };
 
-  countAnswers(); loadTeachers(); loadList();
+  countAnswers(); countW(); loadTeachers(); loadList();
 </script>
 </body>
 </html>

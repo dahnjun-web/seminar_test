@@ -5,6 +5,7 @@
 // 배점을 안 넣으면 모든 문항이 같은 점수이고 만점은 100점입니다.
 
 export const MAX_QUESTIONS = 100;   // 한 시험의 문항 수 상한
+export const MAX_WRITTEN = 30;      // 서술형 문항 수 상한
 export const STATUSES = ["준비", "진행", "마감"];   // 준비 = 학생에게 안 보임 · 진행 = 응시 가능 · 마감 = 더 못 냄
 
 // "31425 2413…" 처럼 붙여넣은 글이나 배열을 → [3,1,4,2,5,…] 로. 숫자 아닌 글자는 버립니다.
@@ -29,9 +30,17 @@ export function cleanExam(b) {
   if (status !== "준비" && 빈칸.length) return { error: `정답이 비었거나 범위를 벗어난 문항이 있습니다: ${빈칸.slice(0, 10).join(", ")}번${빈칸.length > 10 ? " …" : ""}` };
   let points = Array.isArray(b?.points) ? b.points.map((x) => Number(x) || 0).slice(0, n) : [];
   if (points.length && (points.length !== n || points.some((p) => p <= 0))) return { error: "배점은 문항 수만큼, 모두 0보다 크게 넣어 주세요. 비워 두면 100점 만점으로 고르게 나눕니다." };
+  // 서술형: 이름표(예: 서답형 1) · 모범답안 · 답안지에 줄 칸 수(0 = 답 길이에 맞춰 자동). 자동 채점하지 않습니다.
+  const written = (Array.isArray(b?.written) ? b.written : []).map((w) => ({
+    label: String(w?.label || "").replace(/\s+/g, " ").trim().slice(0, 20),
+    answer: String(w?.answer || "").replace(/\s+/g, " ").trim().slice(0, 600),
+    lines: Math.min(6, Math.max(0, Math.floor(Number(w?.lines)) || 0)),
+  })).filter((w) => w.label || w.answer);
+  if (written.length > MAX_WRITTEN) return { error: `서술형은 ${MAX_WRITTEN}문항까지 넣을 수 있습니다.` };
+  written.forEach((w, i) => { if (!w.label) w.label = `서술형 ${i + 1}`; });
   return {
     exam: {
-      title, num_questions: n, num_choices: choices, answers, points, status,
+      title, num_questions: n, num_choices: choices, answers, points, status, written,
       show_answers: Boolean(b?.show_answers),
       target_teacher: String(b?.target_teacher || "").trim() || null,
     },
@@ -83,4 +92,11 @@ export function questionStats(exam, submissions) {
       top_wrong: top ? { choice: Number(top[0]), count: top[1] } : null,
     };
   });
+}
+
+// 종이 답안지에서 서술형 한 문항에 줄 줄 수. 선생님이 정했으면 그대로, 아니면 모범답안 길이에 맞춥니다.
+export function writtenLines(w) {
+  if (w?.lines >= 1) return Math.min(6, w.lines);
+  const len = String(w?.answer || "").length;
+  return len === 0 ? 2 : len <= 30 ? 1 : len <= 90 ? 2 : len <= 180 ? 3 : 4;
 }

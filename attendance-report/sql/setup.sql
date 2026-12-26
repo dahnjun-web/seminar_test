@@ -129,6 +129,7 @@ create table if not exists exams (
   num_choices    int  not null default 5 check (num_choices between 2 and 5),
   answers        jsonb not null default '[]'::jsonb,  -- 정답표 [3,1,4,…] (1부터 · 0 = 아직 안 넣음)
   points         jsonb not null default '[]'::jsonb,  -- 문항별 배점. 비우면 100점 만점으로 고르게
+  written        jsonb not null default '[]'::jsonb,  -- 서술형 [{label, answer, lines}] · 자동 채점 안 함
   status         text not null default '준비' check (status in ('준비','진행','마감')),
   show_answers   boolean not null default false,      -- 낸 학생에게 정답 번호까지 보여줄지
   target_teacher text,                                -- 이 선생님 학생에게만 (비우면 전체)

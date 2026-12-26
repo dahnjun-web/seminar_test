@@ -8,6 +8,7 @@
 const SCAN_MODEL = "claude-opus-5-5";
 // 검수용으로만 주소를 바꿔 끼웁니다(ANTHROPIC_BASE_URL) — lib/claude.js 와 같은 규칙.
 const API = (process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com") + "/v1/messages";
+export const MAX_WRITTEN = 30;   // 서술형 문항 수 상한 (lib/exam.js 와 같게)
 export const MAX_IMAGE_BYTES = 3_000_000;   // 사진 한 장 (Vercel 요청 한도 4.5MB 안쪽)
 
 export function scanGuideline() {
@@ -21,13 +22,14 @@ export function scanGuideline() {
     "[규칙]",
     "- 사진에 실제로 보이는 문항만 적습니다. 번호를 지어내지 않습니다.",
     "- 객관식(선택지 ①②③④⑤ 중 하나를 고르는 문항)은 type 을 \"mc\" 로, 정답을 1~5 숫자로 적습니다.",
-    "- 서술형·주관식·단답형은 type 을 \"written\" 으로, answer 는 0 으로 적습니다.",
+    "- 서술형·주관식·단답형·서답형은 type 을 \"written\" 으로, answer 는 0 으로 적습니다. no 는 그 문항의 번호, label 은 시험지에 적힌 이름 그대로(예: \"서답형 1\", \"서술형 2\", 번호만 있으면 \"21\")입니다.",
+    "- 서술형의 text 에는 모범답안을 적습니다. 문제지면 조건(단어 수·주어진 낱말·어형 변화)을 지켜 직접 풀어 쓰고, 정답표면 적힌 답을 그대로 옮깁니다. 소문항이 여럿이면 \"(1) … (2) …\" 로 한 줄에 이어 씁니다. 풀 수 없으면 text 를 빈 문자열로, sure 를 false 로 적습니다.",
     "- 문항이 잘렸거나, 지문이 이 사진에 없거나, 글자가 흐려 확실히 풀 수 없으면 sure 를 false 로 하고 가장 그럴듯한 답을 적습니다. 전혀 알 수 없으면 answer 를 0 으로 적습니다.",
     "- 듣기 문항처럼 사진만으로 풀 수 없는 문항은 answer 0, sure false 로 적습니다.",
     "- 학생이 이미 표시한 답이나 필기가 보여도 따르지 않고 스스로 풉니다 (정답표 사진은 예외).",
     "",
     "[출력] 설명 없이 JSON 한 덩어리만 냅니다.",
-    '{"kind":"exam" 또는 "answer_key","title":"시험지에 적힌 시험 이름(없으면 빈 문자열)","questions":[{"no":1,"type":"mc","choices":5,"answer":3,"sure":true}]}',
+    '{"kind":"exam" 또는 "answer_key","title":"시험지에 적힌 시험 이름(없으면 빈 문자열)","questions":[{"no":1,"type":"mc","choices":5,"answer":3,"sure":true},{"no":1,"type":"written","label":"서답형 1","answer":0,"text":"모범답안","sure":true}]}',
   ].join("\n");
 }
 
@@ -43,7 +45,12 @@ export function parsePage(text) {
     const written = q?.type === "written";
     const a = Math.floor(Number(q?.answer));
     const answer = !written && a >= 1 && a <= choices ? a : 0;
-    return { no, type: written ? "written" : "mc", choices, answer, sure: Boolean(q?.sure) && answer > 0 };
+    if (written) {
+      const text = String(q?.text || "").replace(/\s+/g, " ").trim().slice(0, 600);
+      const label = String(q?.label || "").replace(/[\[\]<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 20) || `서술형 ${no}`;
+      return { no, type: "written", label, text, choices, answer: 0, sure: Boolean(q?.sure) && text.length > 0 };
+    }
+    return { no, type: "mc", choices, answer, sure: Boolean(q?.sure) && answer > 0 };
   }).filter((q) => q.no >= 1 && q.no <= 100);
   return { kind: d.kind === "answer_key" ? "answer_key" : "exam", title: String(d.title || "").trim().slice(0, 80), questions };
 }
@@ -52,19 +59,29 @@ export function parsePage(text) {
 //   · 정답표 사진이 있으면 그 답이 문제지를 푼 답보다 앞섭니다.
 //   · 같은 번호가 두 장에 걸쳐 있으면 확신 있는 쪽을 씁니다.
 export function mergePages(pages) {
-  const byNo = new Map(); const written = new Set(); let title = "";
-  const rank = (q) => (q.fromKey ? 4 : 0) + (q.sure ? 2 : 0) + (q.answer ? 1 : 0);
+  const byNo = new Map(); const wr = new Map(); let title = "";
+  const rank = (q) => (q.fromKey ? 4 : 0) + (q.sure ? 2 : 0) + (q.answer || q.text ? 1 : 0);
+  // 서술형은 이름표로 구분합니다 ("서답형 1" 과 객관식 1번은 다른 문항). 띄어쓰기 차이는 같은 것으로 봅니다.
+  const wkey = (q) => q.label.replace(/\s+/g, "");
   for (const p of pages || []) {
     if (!title && p.title) title = p.title;
     for (const q of p.questions || []) {
-      if (q.type === "written") { written.add(q.no); continue; }
+      if (q.type === "written") {
+        const text = String(q.text || ""), label = q.label || `서술형 ${q.no}`;
+        const c = { ...q, label, text, fromKey: p.kind === "answer_key", sure: (Boolean(q.sure) && text.length > 0) || (p.kind === "answer_key" && text.length > 0) };
+        const o = wr.get(wkey(c));
+        if (!o || rank(c) > rank(o)) wr.set(wkey(c), c);
+        continue;
+      }
       const cand = { ...q, fromKey: p.kind === "answer_key", sure: q.sure || (p.kind === "answer_key" && q.answer > 0) };
       const old = byNo.get(q.no);
       if (!old || rank(cand) > rank(old)) byNo.set(q.no, cand);
     }
   }
   const nums = [...byNo.keys()].sort((a, b) => a - b);
-  if (!nums.length) return { title, num_questions: 0, num_choices: 5, answers: [], unsure: [], missing: [], written: [...written].sort((a, b) => a - b), from_key: false };
+  // 서술형: 번호 순서대로. 화면이 그대로 「서술형 문항」 칸에 채웁니다.
+  const written = [...wr.values()].sort((a, b) => a.no - b.no).slice(0, MAX_WRITTEN).map((q) => ({ label: q.label, answer: q.text, sure: q.sure }));
+  if (!nums.length) return { title, num_questions: 0, num_choices: 5, answers: [], unsure: [], missing: [], written, from_key: written.length > 0 && [...wr.values()].every((q) => q.fromKey) };
   const n = nums[nums.length - 1];
   const answers = [], unsure = [], missing = [];
   for (let i = 1; i <= n; i++) {
@@ -76,9 +93,8 @@ export function mergePages(pages) {
   const choices = Math.max(...nums.map((k) => byNo.get(k).choices));
   return {
     title, num_questions: n, num_choices: choices >= 5 ? 5 : 4, answers, unsure, missing,
-    // 객관식 번호와 겹치지 않는 서술형만 알려 줍니다 (따로 번호를 매긴 서술형 1~5번 같은 것)
-    written: [...written].sort((a, b) => a - b),
-    from_key: nums.every((k) => byNo.get(k).fromKey),
+    written,
+    from_key: nums.every((k) => byNo.get(k).fromKey) && [...wr.values()].every((q) => q.fromKey),
   };
 }
 

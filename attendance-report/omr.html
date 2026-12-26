@@ -9,17 +9,20 @@
   @page { size:A4; margin:0; }
   * { box-sizing:border-box; }
   body { margin:0; background:#eceae4; color:#111; font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif; }
-  .tools { padding:12px; text-align:center; font-size:14px; }
-  .tools button { padding:9px 16px; border:0; border-radius:8px; background:#1a4480; color:#fff; font-size:14px; cursor:pointer; font-family:inherit; }
-  .sheet { position:relative; width:210mm; height:297mm; margin:0 auto 20px; background:#fff; padding:16mm 14mm 14mm; }
+  .tools { padding:12px; text-align:center; font-size:14px; line-height:2; }
+  .tools button, .tools a { padding:9px 16px; border:1px solid #1a4480; border-radius:8px; background:#1a4480; color:#fff; font-size:14px; cursor:pointer; font-family:inherit; text-decoration:none; }
+  .tools a { background:#fff; color:#1a4480; }
+  .sheet { position:relative; width:210mm; height:297mm; margin:0 auto 20px; background:#fff; padding:16mm 14mm 14mm; overflow:hidden; page-break-after:always; break-after:page; }
+  .sheet:last-child { page-break-after:auto; break-after:auto; }
   /* 네 모서리의 검은 네모 — 사진으로 찍었을 때 답안지의 기울기를 잡는 기준점 */
   .mark { position:absolute; width:7mm; height:7mm; background:#000; }
   .mark.tl { top:8mm; left:8mm; } .mark.tr { top:8mm; right:8mm; } .mark.bl { bottom:8mm; left:8mm; } .mark.br { bottom:8mm; right:8mm; }
-  .head { display:flex; justify-content:space-between; align-items:flex-end; border-bottom:2px solid #1a4480; padding-bottom:3mm; margin:4mm 0 5mm; }
-  .head h1 { margin:0; font-size:17pt; color:#1a4480; } .head span { font-size:10pt; color:#444; }
+  .head { display:flex; justify-content:space-between; align-items:flex-end; gap:6mm; border-bottom:2px solid #1a4480; padding-bottom:3mm; margin:4mm 0 5mm; height:11mm; }
+  .head h1 { margin:0; font-size:17pt; color:#1a4480; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .head span { font-size:10pt; color:#444; white-space:nowrap; }
   .info { display:grid; grid-template-columns:2fr 1fr 1.4fr; gap:4mm; margin-bottom:5mm; }
   .box { border:1px solid #1a4480; border-radius:2mm; height:13mm; padding:1.5mm 2.5mm; font-size:8.5pt; color:#1a4480; }
-  .note { font-size:8.5pt; color:#333; margin-bottom:5mm; line-height:1.6; }
+  .note { font-size:8.5pt; color:#333; margin-bottom:5mm; line-height:1.6; height:10mm; overflow:hidden; }
+  .note.key { color:#a8321f; font-weight:700; }
   .cols { display:flex; gap:6mm; align-items:flex-start; }
   .col { border:1px solid #1a4480; border-radius:2mm; overflow:hidden; }
   .col .th { display:flex; background:#1a4480; color:#fff; font-size:8.5pt; font-weight:700; height:6mm; align-items:center; }
@@ -28,38 +31,81 @@
   .row.gap { border-bottom:1px solid #9fb2d0; }
   .row b { width:10mm; text-align:center; font-size:9.5pt; }
   .row i { display:inline-flex; width:4.2mm; height:6mm; margin:0 1.5mm; border:1px solid #1a4480; border-radius:50%; font-style:normal; font-size:7pt; color:#1a4480; align-items:center; justify-content:center; }
+  .row i.on { background:#1a4480; color:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  /* 4단(76문항 이상)일 때는 간격을 줄여 A4 폭에 맞춥니다 */
+  .cols.tight { gap:3mm; } .cols.tight .row i { margin:0 1.05mm; }
+  .wtitle { height:9mm; padding-top:4mm; font-size:10pt; font-weight:700; color:#1a4480; }
+  .w { display:flex; border:1px solid #1a4480; border-radius:2mm; margin-bottom:2mm; overflow:hidden; }
+  .w > b { width:24mm; flex:none; background:#eef2f9; color:#1a4480; font-size:9pt; padding:2.5mm 1.5mm; text-align:center; overflow-wrap:anywhere; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .w .area { flex:1; padding:0 2.5mm; }
+  .w .line { height:10mm; border-bottom:1px dotted #8fa3c4; } .w .line:last-child { border-bottom:0; }
+  .w .model { padding:1.5mm 0; font-size:8.5pt; line-height:4mm; color:#111; overflow-wrap:anywhere; }
   .foot { position:absolute; left:0; right:0; bottom:9mm; text-align:center; font-size:8pt; letter-spacing:2px; color:#1a4480; font-weight:700; }
   .err { padding:40px; text-align:center; }
   @media print { body { background:#fff; } .tools { display:none; } .sheet { margin:0; } }
 </style>
 </head>
 <body>
-<div class="tools"><button onclick="window.print()">인쇄하기</button> &nbsp;A4 · 여백 없음 · 배율 100%로 인쇄하세요.</div>
+<div class="tools" id="tools"><button onclick="window.print()">인쇄 · PDF로 저장</button> &nbsp;<a id="swap" href="#"></a><br>A4 · 여백 없음 · 배율 100%. PDF 파일로 받으려면 인쇄 창에서 「PDF로 저장」을 고르세요.</div>
 <div id="root"></div>
 <script>
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); };
   (async function () {
     var root = document.getElementById('root');
     try {
-      var id = new URLSearchParams(location.search).get('id') || '';
-      var r = await fetch('/api/exam?action=sheet&id=' + encodeURIComponent(id)); var d = await r.json();
+      var qs = new URLSearchParams(location.search), id = qs.get('id') || '', key = qs.get('key') === '1';
+      // 정답지(key=1)는 선생님용 — 정답과 모범답안까지 받아 옵니다. 학생용 답안지는 정답 없이.
+      var r = await fetch('/api/exam?action=' + (key ? 'exam' : 'sheet') + '&id=' + encodeURIComponent(id)); var d = await r.json();
       if (!r.ok) throw new Error(d.error || '시험을 찾을 수 없어요.');
-      var e = d.exam, per = 25, cols = '';
-      document.title = 'OMR 답안지 · ' + e.title;
-      for (var s = 0; s < e.num_questions; s += per) {
-        var rows = '';
-        for (var q = s + 1; q <= Math.min(s + per, e.num_questions); q++) {
-          var bubbles = ''; for (var c = 1; c <= e.num_choices; c++) bubbles += '<i>' + c + '</i>';
-          rows += '<div class="row' + (q % 5 === 0 && q !== Math.min(s + per, e.num_questions) ? ' gap' : '') + '"><b>' + q + '</b>' + bubbles + '</div>';
+      var e = d.exam, n = e.num_questions, ws = e.written || [];
+      document.title = (key ? '정답지 · ' : 'OMR 답안지 · ') + e.title;
+      var swap = document.getElementById('swap');
+      swap.textContent = key ? '학생용 답안지 보기' : '정답지 보기 (선생님용)'; swap.href = '/omr.html?id=' + encodeURIComponent(id) + (key ? '' : '&key=1');
+
+      // ── 객관식: 서술형이 있으면 세로로 짧게(여러 단) 놓아 아래에 서술형 칸 자리를 남깁니다
+      var ncol = Math.ceil(n / 25);
+      if (ws.length) ncol = Math.max(ncol, Math.min(3, Math.ceil(n / 10)));
+      var per = Math.ceil(n / ncol), cols = '';
+      for (var s = 0; s < n; s += per) {
+        var rows = '', last = Math.min(s + per, n);
+        for (var q = s + 1; q <= last; q++) {
+          var bubbles = ''; for (var c = 1; c <= e.num_choices; c++) bubbles += '<i' + (key && e.answers[q - 1] === c ? ' class="on"' : '') + '>' + c + '</i>';
+          rows += '<div class="row' + (q % 5 === 0 && q !== last ? ' gap' : '') + '"><b>' + q + '</b>' + bubbles + '</div>';
         }
-        cols += '<div class="col"><div class="th"><b>문번</b><span>답 란</span></div>' + rows + '</div>';
+        cols += '<div class="col"><div class="th"><b>문번</b><span>' + (key ? '정 답' : '답 란') + '</span></div>' + rows + '</div>';
       }
-      root.innerHTML = '<div class="sheet"><div class="mark tl"></div><div class="mark tr"></div><div class="mark bl"></div><div class="mark br"></div>'
-        + '<div class="head"><h1>' + esc(e.title) + '</h1><span>OMR 답안지 · ' + e.num_questions + '문항</span></div>'
-        + '<div class="info"><div class="box">이름</div><div class="box">학년</div><div class="box">학생ID</div></div>'
-        + '<div class="note">· 검은색 컴퓨터용 사인펜이나 볼펜으로, 한 문항에 하나만 타원 안을 꽉 채워 칠합니다.<br>· 고칠 때는 잘못 칠한 칸에 X 표를 하고 새 번호를 칠합니다. 네 모서리의 검은 네모에는 아무것도 쓰지 않습니다.</div>'
-        + '<div class="cols">' + cols + '</div><div class="foot">BEN TEACHER</div></div>';
-    } catch (err) { root.innerHTML = '<p class="err">' + esc(err.message) + '</p>'; }
+
+      // ── 서술형 칸: 높이를 mm 로 셈해서 A4 한 장에 안 들어가면 다음 장으로 넘깁니다
+      var boxes = ws.map(function (w) {
+        var lines = key ? w.auto_lines : w.lines, h = lines * 10;
+        if (key) h = Math.max(h, Math.ceil(String(w.answer || '').length / 45) * 4 + 4);
+        var inner = '';
+        if (key) inner = '<div class="model">' + (w.answer ? esc(w.answer) : '(모범답안 없음)') + '</div>';
+        else for (var k = 0; k < lines; k++) inner += '<div class="line"></div>';
+        return { h: h + 2.6, html: '<div class="w" style="height:' + h + 'mm"><b>' + esc(w.label) + '</b><div class="area">' + inner + '</div></div>' };
+      });
+      var marks = '<div class="mark tl"></div><div class="mark tr"></div><div class="mark bl"></div><div class="mark br"></div>';
+      var info = '<div class="info"><div class="box">이름</div><div class="box">학년</div><div class="box">학생ID</div></div>';
+      var what = (key ? '정답지 (선생님용)' : 'OMR 답안지') + ' · 객관식 ' + n + (ws.length ? ' · 서술형 ' + ws.length : '') + '문항';
+      var head = function (pg) { return '<div class="head"><h1>' + esc(e.title) + '</h1><span>' + what + (pg ? ' · ' + pg + '쪽' : '') + '</span></div>'; };
+      var note = key ? '<div class="note key">선생님용 정답지입니다. 학생에게 나눠 주지 마세요.</div>'
+        : '<div class="note">· 객관식은 검은색 컴퓨터용 사인펜이나 볼펜으로, 한 문항에 하나만 타원 안을 꽉 채워 칠합니다. 고칠 때는 X 표를 하고 새 번호를 칠합니다.<br>· ' + (ws.length ? '서술형은 해당 칸 안에 또박또박 씁니다. ' : '') + '네 모서리의 검은 네모에는 아무것도 쓰지 않습니다.</div>';
+      // 한 장에 쓸 수 있는 높이 267mm (위 16 · 아래 14 여백을 뺀 것) 에서 머리말을 빼고, 꼬릿말 자리를 조금 남깁니다
+      var first = 20 + (key ? 0 : 18) + 15, used = first + 6 + per * 7.4 + 1, LIMIT = 262;
+      var pages = [[]], titled = false;
+      boxes.forEach(function (b) {
+        var need = b.h + (titled ? 0 : 9);
+        if (used + need > LIMIT) { pages.push([]); used = 20 + (key ? 0 : 18); need = b.h + 9; titled = false; }
+        if (!titled) { pages[pages.length - 1].push('<div class="wtitle">서술형 ' + (key ? '모범답안' : '답안') + (pages.length > 1 ? ' (이어서)' : '') + '</div>'); titled = true; }
+        pages[pages.length - 1].push(b.html); used += need;
+      });
+      var many = pages.length > 1;
+      root.innerHTML = pages.map(function (items, i) {
+        return '<div class="sheet">' + marks + head(many ? (i + 1) + '/' + pages.length : '') + (key ? '' : info)
+          + (i === 0 ? note + '<div class="cols' + (ncol >= 4 ? ' tight' : '') + '">' + cols + '</div>' : '')
+          + items.join('') + '<div class="foot">BEN TEACHER</div></div>';
+      }).join('');
+    } catch (err) { root.innerHTML = '<p class="err">' + esc(err.message) + '</p>'; document.getElementById('tools').hidden = true; }
   })();
 </script>
 </body>

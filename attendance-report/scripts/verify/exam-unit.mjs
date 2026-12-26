@@ -87,6 +87,24 @@ const subId = T.exam_submissions.find((s) => s.student_id === "s1").id;
 await POST({ action: "delete-submission", id: subId });
 r = await STU("ben01", "1111", { action: "exam-submit", exam_id: id, answers: [3, 1, 4, 5, 5] });
 check("답을 지워 주면 다시 낼 수 있다 (100점)", r.code === 200 && r.body.result.score === 100, r.body);
+// ── 서술형 문항 ──
+r = await POST({ action: "save-exam", id, title: "서술형 있는 시험", num_questions: 5, num_choices: 5, answers: "31425", status: "진행",
+  written: [{ label: " 서답형  1 ", answer: " It is\nimportant. ", lines: 0 }, { label: "", answer: "x".repeat(120), lines: 9 }, { label: "", answer: "" }] });
+let wsaved = r.body.exam?.written || [];
+check("서술형을 다듬어 저장한다 (빈 줄은 버림 · 이름표 자동)", r.code === 200 && wsaved.length === 2 && wsaved[0].label === "서답형 1" && wsaved[0].answer === "It is important." && wsaved[1].label === "서술형 2" && wsaved[1].lines === 6, r.body);
+r = await POST({ action: "save-exam", id, title: "서술형 있는 시험", num_questions: 5, num_choices: 5, answers: "31425", status: "진행", written: wsaved.concat([{ label: "서답형 3", answer: "new" }]) });
+check("서술형만 고치면 다시 채점하지 않는다", r.body.regraded === 0 && r.body.exam.written.length === 3, r.body);
+r = await POST({ action: "save-exam", id, title: "서술형 있는 시험", num_questions: 5, num_choices: 5, answers: "31425", status: "진행", written: wsaved });
+r = await GET({ action: "sheet", id });
+check("★ 답안지 응답: 서술형은 이름표와 줄 수만 (모범답안 없음)", r.body.exam.written.length === 2 && r.body.exam.written[0].lines === 1 && r.body.exam.written[1].lines === 6 && !JSON.stringify(r.body).includes("important"), r.body);
+r = await GET({ action: "exam", id });
+check("선생님 화면에는 모범답안과 자동 줄 수", r.body.exam.written[0].answer === "It is important." && r.body.exam.written[0].auto_lines === 1, r.body.exam.written);
+r = await STU("ben01", "1111", { action: "exams" });
+check("★ 학생 쪽 응답에 서술형 모범답안이 없다", r.code === 200 && !JSON.stringify(r.body).includes("important"), r.body);
+r = await STU("ben01", "1111", { action: "exam-result", exam_id: id });
+check("★ 학생 결과에도 모범답안이 없다", !JSON.stringify(r.body).includes("important"), r.body);
+r = await POST({ action: "save-exam", title: "너무 많음", num_questions: 1, answers: "1", written: Array.from({ length: 31 }, (_, i) => ({ label: "w" + i, answer: "a" })) });
+check("서술형은 30문항까지", r.code === 400, r.body);
 r = await POST({ action: "delete-exam", id });
 check("시험을 지우면 낸 답도 지워진다", r.code === 200 && !T.exam_submissions.some((s) => s.exam_id === id), T.exam_submissions.length);
 r = await GET({ action: "results", id });
