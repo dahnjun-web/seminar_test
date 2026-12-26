@@ -299,6 +299,8 @@
     $('resHint').textContent = wrong ? '빨간 칸이 틀린 문항이에요. 시험지에서 그 문항을 다시 풀어 보세요.' + (r.show_answers ? ' 화살표 뒤가 정답이에요.' : '') : '전부 맞았어요! 👏';
     $('resMarks').innerHTML = r.items.map(function (x) {
       return '<div class="mk' + (x.ok ? '' : ' x') + '">' + x.no + '번<b>' + (x.ok ? '○' : '✕') + '</b>' + (x.mine || '-') + (!x.ok && x.answer ? ' → ' + x.answer : '') + '</div>';
+    }).join('') + (r.written || []).map(function (w) {
+      return '<div class="mk' + (w.graded && w.score < w.points ? ' x' : '') + '">' + esc(w.label) + '<b>' + (w.graded ? w.score + '/' + w.points : '채점 전') + '</b>' + (w.answer ? esc(w.answer) : '서술형') + '</div>';
     }).join('');
     show('omrResult');
   }

@@ -3,7 +3,10 @@
 process.env.ANTHROPIC_API_KEY = "fake"; process.env.ANTHROPIC_BASE_URL = "https://fake-claude";
 let reply = null, sentBody = null;
 globalThis.fetch = async (url, opts) => { sentBody = JSON.parse(opts.body); return typeof reply === "function" ? reply() : { ok: true, status: 200, json: async () => reply, text: async () => JSON.stringify(reply) }; };
-const { parsePage, mergePages } = await import("../../lib/scan.js");
+const { parsePage, mergePages, parseGrades } = await import("../../lib/scan.js");
+const { installFakeDb } = await import("./exam-fakedb.mjs");
+const claudeFetch = globalThis.fetch; const T = installFakeDb(); const dbFetch = globalThis.fetch;
+globalThis.fetch = (url, opts) => (String(url).startsWith("https://fake-claude") ? claudeFetch(url, opts) : dbFetch(url, opts));
 const handler = (await import("../../api/exam-scan.js")).default;
 const call = async (body, method = "POST") => { const r = { code: 0, body: null, setHeader() {} }; r.status = (c) => { r.code = c; return r; }; r.json = (b) => { r.body = b; return r; }; await handler({ method, body }, r); return r; };
 let fail = 0;
@@ -65,6 +68,23 @@ r = await call({ action: "merge", pages: [{ kind: "exam", title: "<b>", question
 check("합치기는 화면이 보낸 값을 다시 다듬는다", r.code === 200 && r.body.draft.answers.join("") === "30" && r.body.draft.missing.join() === "2", r.body);
 r = await call({ action: "merge", pages: [{ kind: "exam", title: "", questions: [q(1, 3), { no: 1, type: "written", label: "<b>서답형 1</b>", text: "ok", sure: true }] }] });
 check("합치기: 서술형 이름표의 꺾쇠를 버린다", r.body.draft.written[0].label === "b서답형 1/b" && r.body.draft.written[0].answer === "ok", r.body);
+// ── 종이 답안지의 서술형 채점 ──
+const W = [{ label: "서답형 1", answer: "model", points: 5 }, { label: "서답형 2", answer: "", points: 4 }, { label: "서답형 3", answer: "m3", points: 3 }];
+let gr = parseGrades('결과 {"items":[{"label":"서답형1","text":" He  go ","score":9,"note":"n","sure":true},{"label":"서답형 2","text":"x","score":2.3,"sure":true}]}', W);
+check("채점: 배점을 넘는 점수는 깎고 0.5 단위로", gr[0].score === 5 && gr[0].text === "He go" && gr[1].score === 2.5, gr);
+check("채점: 모범답안이 없으면 확인 필요 · 빠진 문항은 못 찾음", gr[1].sure === false && gr[2].score === 0 && gr[2].sure === false && /찾지 못/.test(gr[2].note), gr);
+T.exams.push({ id: "e-w", title: "t", num_questions: 1, num_choices: 5, answers: [1], points: [], status: "진행", written: W });
+T.exams.push({ id: "e-n", title: "t", num_questions: 1, num_choices: 5, answers: [1], points: [], status: "진행", written: [] });
+reply = text({ items: [{ label: "서답형 1", text: "ans", score: 4, note: "", sure: true }, { label: "서답형 2", text: "", score: 0, sure: false }, { label: "서답형 3", text: "z", score: 3, sure: true }] });
+r = await call({ action: "written", id: "e-w", images: [IMG, IMG] });
+check("서술형 채점 → 문항별 글과 점수", r.code === 200 && r.body.written.map((x) => x.score).join() === "4,0,3" && r.body.written[0].text === "ans", r.body);
+check("Claude 에 사진 2장 + 모범답안·배점을 보낸다 (모범답안은 DB 에서)", sentBody.messages[0].content.filter((c) => c.type === "image").length === 2 && /"모범답안":"model"/.test(sentBody.messages[0].content[2].text) && /"배점":5/.test(sentBody.messages[0].content[2].text) && /채점/.test(sentBody.system), sentBody.messages[0].content[2]);
+r = await call({ action: "written", id: "e-n", images: [IMG] });
+check("서술형 없는 시험은 400", r.code === 400, r.body);
+r = await call({ action: "written", id: "nope", images: [IMG] });
+check("없는 시험은 404", r.code === 404, r.body);
+r = await call({ action: "written", id: "e-w", images: [] });
+check("사진이 없으면 400", r.code === 400, r.body);
 r = await call({}, "GET");
 check("GET 은 405", r.code === 405);
 delete process.env.ANTHROPIC_API_KEY;

@@ -123,8 +123,11 @@ export default async function handler(req, res) {
     //   「정답 공개」를 켠 시험만 정답을 보여 줍니다 (아직 안 본 친구에게 답이 퍼지지 않게).
     const mineOnly = (exam) => !exam.target_teacher || exam.target_teacher === stu.teacher;
     const resultOf = (exam, sub) => {
-      const g = grade(exam, sub.answers);
+      const g = grade(exam, sub.answers, sub.written);
       return {
+        // 서술형: 선생님이 채점한 점수만. 모범답안은 「정답 공개」를 켠 시험만.
+        written: g.written.map((w, i) => ({ label: w.label, score: w.score, points: Number(exam.written[i].points) || 0, graded: w.graded, answer: exam.show_answers ? exam.written[i].answer : null }))
+          .filter((w) => w.points > 0),
         exam_id: exam.id, title: exam.title, num_questions: exam.num_questions, num_choices: exam.num_choices,
         score: g.score, full: g.full, correct: g.correct, submitted_at: sub.submitted_at,
         items: g.answers.map((a, i) => ({ no: i + 1, mine: a, ok: g.marks[i], answer: exam.show_answers ? exam.answers[i] : null })),

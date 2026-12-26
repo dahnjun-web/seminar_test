@@ -103,6 +103,30 @@ r = await STU("ben01", "1111", { action: "exams" });
 check("★ 학생 쪽 응답에 서술형 모범답안이 없다", r.code === 200 && !JSON.stringify(r.body).includes("important"), r.body);
 r = await STU("ben01", "1111", { action: "exam-result", exam_id: id });
 check("★ 학생 결과에도 모범답안이 없다", !JSON.stringify(r.body).includes("important"), r.body);
+// ── 서술형 배점과 점수 ──
+r = await POST({ action: "save-exam", title: "배점 있는 시험", num_questions: 4, num_choices: 5, answers: "1234", status: "진행",
+  written: [{ label: "서답형 1", answer: "model one", points: 12 }, { label: "서답형 2", answer: "model two", points: 8.24 }, { label: "참고", answer: "점수 없음" }] });
+const wid = r.body.exam.id;
+check("서술형 배점 저장 (0.5 단위)", r.body.exam.written.map((w) => w.points).join() === "12,8,0", r.body.exam.written);
+r = await STU("ben01", "1111", { action: "exam-submit", exam_id: wid, answers: [1, 2, 3, 1] });
+check("학생이 폰으로 내면 객관식만: 3/4 × 80 = 60점 (만점 100)", r.body.result.score === 60 && r.body.result.full === 100, r.body.result);
+check("학생 결과: 배점 있는 서술형만 · 채점 전 · 모범답안 없음", r.body.result.written.length === 2 && r.body.result.written[0].graded === false && !JSON.stringify(r.body).includes("model"), r.body.result.written);
+r = await GET({ action: "results", id: wid });
+const wsub = r.body.rows.find((x) => x.submission).submission;
+r = await POST({ action: "set-written", id: wsub.id, written: [{ score: 10.5, text: "student wrote", note: "철자" }, { score: 99 }, { score: 5 }] });
+check("서술형 점수 넣기: 60 + 10.5 + 8(배점까지만) = 78.5", r.code === 200 && Number(r.body.submission.score) === 78.5 && r.body.submission.written[1].score === 8 && r.body.submission.written[2].score === 0 && r.body.submission.written[0].graded === true, r.body);
+r = await STU("ben01", "1111", { action: "exam-result", exam_id: wid });
+check("학생 결과에 서술형 점수", r.body.result.score === 78.5 && r.body.result.written[0].score === 10.5 && r.body.result.written[0].points === 12 && r.body.result.written[0].graded === true, r.body.result);
+r = await POST({ action: "submit-for", id: wid, student_id: "s3", answers: [1, 2, 3, 4], written: [{ score: 12 }, { score: 4 }] });
+check("종이 답안: 객관식 80 + 서술형 16 = 96", r.code === 200 && Number(r.body.submission.score) === 96, r.body);
+r = await POST({ action: "save-exam", id: wid, title: "배점 있는 시험", num_questions: 4, num_choices: 5, answers: "1234", status: "진행",
+  written: [{ label: "서답형 1", answer: "model one", points: 20 }, { label: "서답형 2", answer: "model two", points: 2 }] });
+check("배점을 바꾸면 다시 채점 (점수는 새 배점까지만)", r.body.regraded === 2 && Number(T.exam_submissions.find((s) => s.student_id === "s3" && s.exam_id === wid).score) === 78 + 12 + 2, T.exam_submissions.filter((s) => s.exam_id === wid));
+r = await POST({ action: "save-exam", title: "배점 초과", num_questions: 2, answers: "12", written: [{ label: "a", answer: "x", points: 60 }, { label: "b", answer: "y", points: 40 }] });
+check("서술형 배점 합이 100 이상이면 안내", r.code === 400 && /100점보다/.test(r.body.error), r.body);
+r = await POST({ action: "set-written", id: "none", written: [] });
+check("없는 답에 점수 넣기는 404", r.code === 404);
+await POST({ action: "delete-exam", id: wid });
 r = await POST({ action: "save-exam", title: "너무 많음", num_questions: 1, answers: "1", written: Array.from({ length: 31 }, (_, i) => ({ label: "w" + i, answer: "a" })) });
 check("서술형은 30문항까지", r.code === 400, r.body);
 r = await POST({ action: "delete-exam", id });

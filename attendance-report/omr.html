@@ -17,6 +17,9 @@
   /* 네 모서리의 검은 네모 — 사진으로 찍었을 때 답안지의 기울기를 잡는 기준점 */
   .mark { position:absolute; width:7mm; height:7mm; background:#000; }
   .mark.tl { top:8mm; left:8mm; } .mark.tr { top:8mm; right:8mm; } .mark.bl { bottom:8mm; left:8mm; } .mark.br { bottom:8mm; right:8mm; }
+  /* 맨 위의 작은 띠 — 이 답안지가 어느 시험 것인지 적어 둔 표식 (사진 채점이 다른 시험의 답안지를 걸러 냅니다) */
+  .code { position:absolute; top:9.5mm; left:50%; margin-left:-27mm; width:54mm; height:4mm; display:flex; }
+  .code s { flex:1; background:#fff; } .code s.on { background:#000; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   .head { display:flex; justify-content:space-between; align-items:flex-end; gap:6mm; border-bottom:2px solid #1a4480; padding-bottom:3mm; margin:4mm 0 5mm; height:11mm; }
   .head h1 { margin:0; font-size:17pt; color:#1a4480; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .head span { font-size:10pt; color:#444; white-space:nowrap; }
   .info { display:grid; grid-template-columns:2fr 1fr 1.4fr; gap:4mm; margin-bottom:5mm; }
@@ -82,8 +85,13 @@
         var inner = '';
         if (key) inner = '<div class="model">' + (w.answer ? esc(w.answer) : '(모범답안 없음)') + '</div>';
         else for (var k = 0; k < lines; k++) inner += '<div class="line"></div>';
-        return { h: h + 2.6, html: '<div class="w" style="height:' + h + 'mm"><b>' + esc(w.label) + '</b><div class="area">' + inner + '</div></div>' };
+        return { h: h + 2.6, html: '<div class="w" style="height:' + h + 'mm"><b>' + esc(w.label) + (key && Number(w.points) ? '<br>' + w.points + '점' : '') + '</b><div class="area">' + inner + '</div></div>' };
       });
+      // 시험 표식: 시험 id 와 칸 배치로 만든 16칸 (양 끝 한 칸씩은 늘 검정)
+      var hsh = 2166136261, src = [e.id, n, e.num_choices, ncol, per].join('|');
+      for (var z = 0; z < src.length; z++) { hsh ^= src.charCodeAt(z); hsh = Math.imul(hsh, 16777619); }
+      var strip = '<s class="on"></s>'; for (z = 0; z < 16; z++) strip += '<s' + ((hsh >>> z) & 1 ? ' class="on"' : '') + '></s>';
+      strip = '<div class="code">' + strip + '<s class="on"></s></div>';
       var marks = '<div class="mark tl"></div><div class="mark tr"></div><div class="mark bl"></div><div class="mark br"></div>';
       var info = '<div class="info"><div class="box">이름</div><div class="box">학년</div><div class="box">학생ID</div></div>';
       var what = (key ? '정답지 (선생님용)' : 'OMR 답안지') + ' · 객관식 ' + n + (ws.length ? ' · 서술형 ' + ws.length : '') + '문항';
@@ -101,7 +109,7 @@
       });
       var many = pages.length > 1;
       root.innerHTML = pages.map(function (items, i) {
-        return '<div class="sheet">' + marks + head(many ? (i + 1) + '/' + pages.length : '') + (key ? '' : info)
+        return '<div class="sheet">' + marks + (i === 0 ? strip : '') + head(many ? (i + 1) + '/' + pages.length : '') + (key ? '' : info)
           + (i === 0 ? note + '<div class="cols' + (ncol >= 4 ? ' tight' : '') + '">' + cols + '</div>' : '')
           + items.join('') + '<div class="foot">BEN TEACHER</div></div>';
       }).join('');

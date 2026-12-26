@@ -50,3 +50,8 @@ grant all privileges on all sequences in schema public to service_role;
 -- ── 2026-12-26 추가: 서술형 문항 (이름표 · 모범답안 · 답안지 줄 수) ──
 --    [{"label":"서답형 1","answer":"모범답안","lines":0}, …]  ·  자동 채점하지 않고, 종이 답안지의 서술형 칸과 정답지에 씁니다.
 alter table exams add column if not exists written jsonb not null default '[]'::jsonb;
+
+-- ── 2026-12-26 추가: 서술형 점수 (학생별) ──
+--    [{"label":"서답형 1","score":4.5,"text":"학생이 쓴 글","note":"감점 이유","graded":true}, …]
+--    exams.written 의 각 문항에는 "points"(배점)가 붙습니다 — jsonb 라 칸을 더 만들지 않습니다.
+alter table exam_submissions add column if not exists written jsonb not null default '[]'::jsonb;

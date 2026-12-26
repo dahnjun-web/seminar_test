@@ -10,6 +10,7 @@
 // POST {action:"set-status", id, status}   → 준비 / 진행 / 마감
 // POST {action:"delete-exam", id}          → 시험과 낸 답 모두 지우기
 // POST {action:"submit-for", id, student_id, answers}  → 종이로 본 학생의 답을 선생님이 넣기 (다시 넣으면 덮어씀)
+// POST {action:"set-written", id, written:[{score,text,note}]}  → 이미 낸 학생의 서술형 점수 넣기·고치기 (id = 낸 답의 id)
 // POST {action:"delete-submission", id}    → 한 학생의 답 지우기 (다시 보게 할 때)
 
 import { select, insert, patch, remove, upsert, dbConfigured, DbInputError } from "../lib/db.js";
@@ -17,6 +18,8 @@ import { byRoster } from "../lib/roster.js";
 import { cleanExam, grade, questionStats, writtenLines, STATUSES } from "../lib/exam.js";
 
 const one = async (id) => (await select("exams", `id=eq.${encodeURIComponent(id)}&limit=1`))[0] || null;
+// 선생님이 저장한 서술형 점수에는 '채점함' 표시를 붙입니다 (0점과 아직 안 매긴 것을 구분)
+const marked = (w) => (Array.isArray(w) ? w.map((x) => ({ score: x?.score, text: x?.text, note: x?.note, graded: true })) : []);
 const avg = (xs) => (xs.length ? Math.round((xs.reduce((s, x) => s + x, 0) / xs.length) * 10) / 10 : null);
 
 export default async function handler(req, res) {
@@ -67,7 +70,7 @@ export default async function handler(req, res) {
           const sub = bySid.get(s.id);
           return {
             student_id: s.id, name: s.name, student_code: s.student_code, grade: s.grade, teacher: s.teacher,
-            submission: sub ? { id: sub.id, answers: sub.answers, correct: sub.correct, score: Number(sub.score), source: sub.source, submitted_at: sub.submitted_at } : null,
+            submission: sub ? { id: sub.id, answers: sub.answers, correct: sub.correct, score: Number(sub.score), source: sub.source, submitted_at: sub.submitted_at, written: grade(exam, sub.answers, sub.written).written } : null,
           };
         });
         const done = subs.filter((s) => roster.some((r) => r.id === s.student_id));
@@ -90,7 +93,7 @@ export default async function handler(req, res) {
       if (b.id) {
         const old = await one(String(b.id));
         if (!old) return res.status(404).json({ error: "시험을 찾을 수 없어요." });
-        const key = (e) => JSON.stringify([e.answers, e.points, e.num_questions, e.num_choices]);
+        const key = (e) => JSON.stringify([e.answers, e.points, e.num_questions, e.num_choices, (e.written || []).map((w, i) => [i, Number(w.points) || 0]).filter((x) => x[1] > 0)]);
         const before = key(old);
         const saved = (await patch("exams", `id=eq.${old.id}`, exam))[0];
         // 정답표·배점·문항 수가 바뀌면 이미 낸 답을 **새 기준으로 다시 채점**합니다 (정답 오류를 고쳤을 때)
@@ -98,8 +101,8 @@ export default async function handler(req, res) {
         let regraded = 0;
         if (changed) {
           for (const s of await select("exam_submissions", `exam_id=eq.${old.id}`)) {
-            const g = grade(saved, s.answers);
-            await patch("exam_submissions", `id=eq.${s.id}`, { answers: g.answers, correct: g.correct, score: g.score });
+            const g = grade(saved, s.answers, s.written);
+            await patch("exam_submissions", `id=eq.${s.id}`, { answers: g.answers, correct: g.correct, score: g.score, written: g.written });
             regraded++;
           }
         }
@@ -131,11 +134,21 @@ export default async function handler(req, res) {
       if (!exam) return res.status(404).json({ error: "시험을 찾을 수 없어요." });
       const stu = (await select("students", `id=eq.${encodeURIComponent(String(b.student_id || ""))}&limit=1`))[0];
       if (!stu) return res.status(404).json({ error: "학생을 찾을 수 없어요." });
-      const g = grade(exam, b.answers);
+      const g = grade(exam, b.answers, marked(b.written));
       const saved = await upsert("exam_submissions", {
-        exam_id: exam.id, student_id: stu.id, answers: g.answers, correct: g.correct, score: g.score,
+        exam_id: exam.id, student_id: stu.id, answers: g.answers, correct: g.correct, score: g.score, written: g.written,
         source: "선생님", submitted_at: new Date().toISOString(),
       }, "exam_id,student_id");
+      return res.status(200).json({ ok: true, submission: saved[0], full: g.full });
+    }
+
+    if (action === "set-written") {
+      const sub = (await select("exam_submissions", `id=eq.${encodeURIComponent(String(b.id || ""))}&limit=1`))[0];
+      if (!sub) return res.status(404).json({ error: "낸 답을 찾을 수 없어요. 결과를 새로 고쳐 주세요." });
+      const exam = await one(sub.exam_id);
+      if (!exam) return res.status(404).json({ error: "시험을 찾을 수 없어요." });
+      const g = grade(exam, sub.answers, marked(b.written));
+      const saved = await patch("exam_submissions", `id=eq.${sub.id}`, { score: g.score, written: g.written });
       return res.status(200).json({ ok: true, submission: saved[0], full: g.full });
     }
 

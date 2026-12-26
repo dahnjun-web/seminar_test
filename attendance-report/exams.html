@@ -50,16 +50,19 @@
   .shots { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
   .shot { display:flex; gap:8px; align-items:center; justify-content:space-between; background:#fff; border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:13px; }
   .shot.fail { border-color:#f3c5bd; background:#fdecea; } .shot span { flex:1; min-width:0; overflow-wrap:anywhere; } .shot button { padding:4px 9px; font-size:12.5px; }
-  .wrow { display:grid; grid-template-columns:130px 1fr 96px auto; gap:6px; margin-bottom:6px; align-items:start; }
+  .wrow { display:grid; grid-template-columns:130px 1fr 74px 96px auto; gap:6px; margin-bottom:6px; align-items:start; }
   .wrow textarea { min-height:38px; font-family:inherit; letter-spacing:0; resize:vertical; } .wrow.unsure textarea { border-color:#e0b84a; background:#fffaf0; }
-  @media (max-width:600px) { .wrow { grid-template-columns:1fr 96px auto; } .wrow textarea { grid-column:1 / -1; grid-row:2; } }
-  .wlist { margin:6px 0 14px; padding-left:0; list-style:none; font-size:13.5px; line-height:1.6; } .wlist b { display:inline-block; min-width:76px; }
+  .wsc { display:flex; flex-wrap:wrap; gap:6px 12px; margin-top:6px; font-size:12.5px; } .wsc label { display:flex; align-items:center; gap:4px; margin:0; font-weight:400; } .wsc input { width:58px; padding:4px 6px; }
+  .wsc .read { flex-basis:100%; color:var(--muted); overflow-wrap:anywhere; } .wsc .read.unsure { color:#8a5a00; }
+  @media (max-width:600px) { .wrow { grid-template-columns:1fr 74px 96px auto; } .wrow textarea { grid-column:1 / -1; grid-row:2; } }
+  .wlist { margin:6px 0 14px; padding-left:0; list-style:none; font-size:13.5px; line-height:1.6; overflow-wrap:anywhere; } .wlist b { display:inline-block; min-width:76px; }
   .warn { border:1px solid #f0dca6; background:#fff6e0; border-radius:8px; padding:10px 12px; font-size:13.5px; line-height:1.6; white-space:pre-line; }
   .cells { font-family:ui-monospace,Menlo,monospace; font-size:12.5px; letter-spacing:1px; white-space:nowrap; }
   .cells i { font-style:normal; color:var(--red); font-weight:700; }
   td input.ans { width:260px; max-width:60vw; font-family:ui-monospace,Menlo,monospace; letter-spacing:2px; padding:6px 8px; }
 </style>
 <script src="/config.js"></script>
+<script src="/omr-read.js"></script>
 </head>
 <body>
 <header>
@@ -90,7 +93,7 @@
       <label for="f-a">정답표 <span class="muted" id="f-count"></span></label>
       <textarea id="f-a" inputmode="numeric" placeholder="1번부터 차례로 정답 번호를 붙여 씁니다. 예: 31425 24153 …  (띄어쓰기·줄바꿈은 무시)"></textarea>
       <div class="bar" style="margin:14px 0 6px"><label style="margin:0">서술형 문항 <span class="muted" id="w-count"></span></label><button type="button" class="ghost" id="w-add">서술형 추가</button></div>
-      <p class="muted" style="margin:0 0 8px">서술형은 자동으로 채점하지 않습니다. 종이 답안지에 답 쓰는 칸이 생기고, 정답지에 모범답안이 나옵니다.</p>
+      <p class="muted" style="margin:0 0 8px">종이 답안지에 답 쓰는 칸이 생기고, 정답지에 모범답안이 나옵니다. <b>배점</b>을 넣으면 점수에 들어갑니다: 만점 100점에서 서술형 배점을 뺀 나머지를 객관식이 고르게 나눠 갖습니다. 배점이 0이면 점수에 넣지 않습니다.</p>
       <div id="w-rows"></div>
       <div class="bar" style="margin-top:10px">
         <label class="check"><input type="checkbox" id="f-show"> 답을 낸 학생에게 정답 번호도 보여 주기</label>
@@ -114,7 +117,8 @@
     <div class="qs" id="res-qs"></div>
     <div id="res-written" hidden><h2 style="margin-top:18px">서술형 모범답안</h2><ul class="wlist" id="res-wlist"></ul></div>
     <h2 style="margin-top:18px">학생별</h2>
-    <p class="muted">종이 OMR로 본 학생은 「답 넣기」 칸에 고른 번호를 차례로 적고 저장하면 채점됩니다. 안 고른 문항은 0.</p>
+    <p class="muted">종이 OMR로 본 학생은 <b>📷 사진</b>을 눌러 답안지를 찍으면 칠한 번호를 읽어 칸에 채워 줍니다. 서술형이 있으면 손글씨를 AI가 읽어 점수를 제안합니다(답안지가 2쪽이면 두 장을 함께 고르세요). <b>읽은 번호와 점수를 확인하고 저장해야</b> 채점됩니다. 직접 적어도 됩니다 (안 고른 문항은 0).</p>
+    <input type="file" id="photo-file" accept="image/*" multiple hidden>
     <div class="msg" id="res-msg" role="status"></div>
     <div class="scroll"><table><thead><tr><th>학생</th><th>점수</th><th>맞은 수</th><th>고른 답 (빨강 = 틀림)</th><th>할 일</th></tr></thead><tbody id="res-rows"></tbody></table></div>
   </section>
@@ -148,13 +152,14 @@
     var opts = '<option value="0">줄 수 자동</option>'; for (var i = 1; i <= 6; i++) opts += '<option value="' + i + '">' + i + '줄</option>';
     row.innerHTML = '<input class="w-label" maxlength="20" aria-label="서술형 이름" placeholder="예: 서답형 1">'
       + '<textarea class="w-answer" maxlength="600" aria-label="모범답안" placeholder="모범답안 (비워 둬도 됩니다)"></textarea>'
+      + '<input class="w-points" type="number" min="0" max="100" step="0.5" aria-label="배점" placeholder="배점">'
       + '<select class="w-lines" aria-label="답안지 줄 수">' + opts + '</select><button type="button" class="quiet w-del" aria-label="이 서술형 지우기">지우기</button>';
-    row.querySelector('.w-label').value = w.label || ''; row.querySelector('.w-answer').value = w.answer || ''; row.querySelector('.w-lines').value = String(w.lines || 0);
+    row.querySelector('.w-label').value = w.label || ''; row.querySelector('.w-answer').value = w.answer || ''; row.querySelector('.w-lines').value = String(w.lines || 0); row.querySelector('.w-points').value = w.points ? w.points : '';
     $('w-rows').appendChild(row); countW(); return row;
   }
   function readW() {
     return Array.prototype.map.call($('w-rows').querySelectorAll('.wrow'), function (r) {
-      return { label: r.querySelector('.w-label').value, answer: r.querySelector('.w-answer').value, lines: Number(r.querySelector('.w-lines').value) };
+      return { label: r.querySelector('.w-label').value, answer: r.querySelector('.w-answer').value, lines: Number(r.querySelector('.w-lines').value), points: Number(r.querySelector('.w-points').value) || 0 };
     });
   }
   function setW(list) { $('w-rows').innerHTML = ''; (list || []).forEach(addW); countW(); }
@@ -337,15 +342,29 @@
       }).join('');
       var ws = e.written || [];
       $('res-written').hidden = !ws.length;
-      $('res-wlist').innerHTML = ws.map(function (w) { return '<li><b>' + esc(w.label) + '</b> ' + (w.answer ? esc(w.answer) : '<span class="muted">(모범답안 없음)</span>') + '</li>'; }).join('');
+      $('res-wlist').innerHTML = ws.map(function (w) { return '<li><b>' + esc(w.label) + '</b> ' + (Number(w.points) ? '[' + w.points + '점] ' : '') + (w.answer ? esc(w.answer) : '<span class="muted">(모범답안 없음)</span>') + '</li>'; }).join('');
+      // 서술형 점수 칸 (배점이 있는 문항만). 사진을 읽으면 여기에 AI 가 제안한 점수와 읽은 글이 들어갑니다.
+      var scored = ws.map(function (w, i) { return { i: i, label: w.label, points: Number(w.points) || 0 }; }).filter(function (w) { return w.points > 0; });
+      var wbox = function (name, got) {
+        if (!scored.length) return '';
+        return '<div class="wsc">' + scored.map(function (w) {
+          var g = got && got[w.i];
+          return '<label>' + esc(w.label) + ' <input type="number" class="wscore" data-i="' + w.i + '" min="0" max="' + w.points + '" step="0.5" aria-label="' + esc(name + ' ' + w.label) + ' 점수" value="' + (g && g.graded ? g.score : '') + '"> / ' + w.points + '</label>'
+            + (g && g.text ? '<span class="read">' + esc(w.label) + ' 답: ' + esc(g.text) + (g.note ? ' — ' + esc(g.note) : '') + '</span>' : '');
+        }).join('') + '</div>';
+      };
+      lastWritten = ws;
       $('res-rows').innerHTML = d.rows.length ? d.rows.map(function (r) {
         var sub = r.submission, who = '<b>' + esc(r.name) + '</b><span class="small">' + esc([r.student_code, r.grade].filter(Boolean).join(' · ')) + '</span>';
         if (!sub) return '<tr><td>' + who + '</td><td colspan="2" class="muted">아직 안 냄</td>'
-          + '<td><input class="ans" inputmode="numeric" aria-label="' + esc(r.name) + ' 학생이 고른 답" placeholder="종이 답 넣기: 3142…"></td>'
-          + '<td><button class="ghost" data-act="enter" data-sid="' + r.student_id + '">저장</button></td></tr>';
+          + '<td><input class="ans" inputmode="numeric" aria-label="' + esc(r.name) + ' 학생이 고른 답" placeholder="종이 답 넣기: 3142…">' + wbox(r.name) + '</td>'
+          + '<td><div class="acts"><button class="ghost" data-act="photo" data-sid="' + r.student_id + '" aria-label="' + esc(r.name) + ' 학생 답안지 사진으로 읽기">📷 사진</button><button data-act="enter" data-sid="' + r.student_id + '">저장</button></div></td></tr>';
         var cells = sub.answers.map(function (a, i) { var t = a || '·'; return (a === e.answers[i] ? t : '<i>' + t + '</i>') + ((i + 1) % 5 === 0 ? ' ' : ''); }).join('');
         return '<tr><td>' + who + '</td><td><b>' + sub.score + '</b></td><td>' + sub.correct + ' / ' + e.num_questions + '<span class="small">' + esc(sub.source) + ' 입력</span></td>'
-          + '<td class="cells">' + cells + '</td><td><button class="quiet" data-act="unsubmit" data-id="' + sub.id + '" data-name="' + esc(r.name) + '">답 지우기</button></td></tr>';
+          + '<td><span class="cells">' + cells + '</span>' + wbox(r.name, sub.written) + '</td><td><div class="acts">'
+          + (ws.length ? '<button class="ghost" data-act="photo" data-sid="' + r.student_id + '" aria-label="' + esc(r.name) + ' 학생 서술형을 사진으로 읽기">📷 서술형</button>' : '')
+          + (scored.length ? '<button data-act="wsave" data-id="' + sub.id + '">서술형 저장</button>' : '')
+          + '<button class="quiet" data-act="unsubmit" data-id="' + sub.id + '" data-name="' + esc(r.name) + '">답 지우기</button></div></td></tr>';
       }).join('') : '<tr><td colspan="5" class="empty">이 시험의 대상 학생이 없습니다. 학생 관리에서 재원생을 확인하세요.</td></tr>';
       say('res-msg', '');
     } catch (err) { say('res-msg', err.message); }
@@ -353,16 +372,68 @@
 
   $('res-rows').addEventListener('click', async function (ev) {
     var b = ev.target.closest('button[data-act]'); if (!b || busy) return;
+    if (b.dataset.act === 'photo') { photoRow = b.closest('tr'); $('photo-file').click(); return; }
     busy = true;
     try {
       if (b.dataset.act === 'enter') {
         var raw = digits(b.closest('tr').querySelector('input.ans').value);
         if (!raw) throw new Error('고른 번호를 차례로 적어 주세요. 예: 31425…');
-        await post({ action: 'submit-for', id: openId, student_id: b.dataset.sid, answers: raw.split('').map(Number) });
+        await post({ action: 'submit-for', id: openId, student_id: b.dataset.sid, answers: raw.split('').map(Number), written: rowWritten(b.closest('tr')) });
         await loadResults(); await loadList(); say('res-msg', '채점했습니다.', true);
+      } else if (b.dataset.act === 'wsave') {
+        await post({ action: 'set-written', id: b.dataset.id, written: rowWritten(b.closest('tr')) });
+        await loadResults(); await loadList(); say('res-msg', '서술형 점수를 저장했습니다.', true);
       } else if (confirm(b.dataset.name + ' 학생이 낸 답을 지웁니다. 지우면 학생이 다시 낼 수 있습니다.')) {
         await post({ action: 'delete-submission', id: b.dataset.id }); await loadResults(); await loadList(); say('res-msg', '지웠습니다.', true);
       }
+    } catch (err) { say('res-msg', err.message); }
+    busy = false;
+  });
+  // ── 종이 답안지 사진 → 칠한 번호 읽기 (omr-read.js · 브라우저 안에서 계산, AI 요금 없음) ──
+  var photoRow = null, lastWritten = [];
+  // 한 줄의 서술형 점수 칸 → 저장할 꼴. 사진에서 읽은 글(data-text)도 같이 보냅니다.
+  function rowWritten(row) {
+    var out = lastWritten.map(function () { return { score: 0, text: '', note: '' }; });
+    Array.prototype.forEach.call(row.querySelectorAll('input.wscore'), function (inp) {
+      out[Number(inp.dataset.i)] = { score: Number(inp.value) || 0, text: inp.dataset.text || '', note: inp.dataset.note || '' };
+    });
+    return out;
+  }
+  $('photo-file').addEventListener('change', async function () {
+    var files = Array.prototype.slice.call(this.files || []).slice(0, 3), row = photoRow; this.value = '';
+    if (!files.length || !row || busy || !openId) return;
+    busy = true; say('res-msg', '답안지를 읽는 중…', true);
+    var who = row.querySelector('b').textContent, input = row.querySelector('input.ans'), note = [], warn = false;
+    try {
+      // ① 객관식: 브라우저 안에서 칠한 칸을 읽습니다 (아직 안 낸 학생만). 여러 장이면 객관식 칸이 있는 장을 찾습니다.
+      if (input) {
+        var geo = await OmrRead.geometry(openId), r = null, why = '';
+        for (var f = 0; f < files.length && !r; f++) { try { r = await OmrRead.read(files[f], geo); } catch (err) { why = err.message; } }
+        if (!r) throw new Error(why);
+        input.value = r.answers.join('').replace(/(.{5})/g, '$1 ').trim();
+        if (r.multi.length) { warn = true; note.push('두 칸 이상 칠한 문항(0으로 넣음): ' + list(r.multi)); }
+        if (r.unsure.length) { warn = true; note.push('흐리게 칠해 확인이 필요한 문항: ' + list(r.unsure)); }
+        if (r.blank.length) note.push('안 칠한 문항: ' + list(r.blank));
+      }
+      // ② 서술형: 사진을 AI 에게 보여 쓴 글과 점수를 제안받습니다 (요금이 듭니다 · 사진은 저장하지 않습니다)
+      if (lastWritten.length) {
+        say('res-msg', (input ? '객관식을 읽었습니다. ' : '') + '서술형 손글씨를 AI가 읽는 중… 30초쯤 걸립니다.', true);
+        try {
+          var imgs = []; for (var k = 0; k < files.length; k++) imgs.push(await shrink(files[k]));
+          var w = (await scanPost({ action: 'written', id: openId, images: imgs })).written, box = row.querySelector('.wsc');
+          if (box) Array.prototype.forEach.call(box.querySelectorAll('.read'), function (el) { el.remove(); });
+          w.forEach(function (x, i) {
+            var inp = row.querySelector('input.wscore[data-i="' + i + '"]');
+            if (inp) { inp.value = x.score; inp.dataset.text = x.text; inp.dataset.note = x.note; }
+            if (!x.sure) warn = true;
+            if (box) { var sp = document.createElement('span'); sp.className = 'read' + (x.sure ? '' : ' unsure'); sp.textContent = (x.sure ? '' : '⚠️ ') + x.label + ' 답: ' + (x.text || '(빈칸)') + (x.note ? ' — ' + x.note : ''); box.appendChild(sp); }
+            else note.push(x.label + ' 답: ' + (x.text || '(빈칸)'));
+          });
+          note.push('서술형 점수는 AI의 제안입니다. 읽은 글과 점수를 확인하고 고쳐 주세요.');
+        } catch (err) { warn = true; note.push('서술형은 읽지 못했습니다: ' + err.message + ' 점수를 직접 넣어 주세요.'); }
+      }
+      var first = input || row.querySelector('input.wscore'); if (first) first.focus();
+      say('res-msg', who + ' 학생 답안지를 읽었습니다. 확인하고 「' + (input ? '저장' : '서술형 저장') + '」을 눌러야 채점됩니다.' + (note.length ? '\n· ' + note.join('\n· ') : ''), !warn);
     } catch (err) { say('res-msg', err.message); }
     busy = false;
   });

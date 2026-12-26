@@ -19,7 +19,10 @@
   한 시험은 한 번만 냅니다 (다시 보게 하려면 선생님이 결과 화면에서 그 학생의 답을 지움). 종이 OMR 로 본 학생은 결과 화면의 「답 넣기」로 넣습니다.
   **시험지 사진으로 만들기**: `exams.html` 에서 사진을 올리면 `api/exam-scan.js`→`lib/scan.js` 가 장마다 Claude(`SCAN_MODEL`)에게 보여 문항 수와 정답 초안을 채웁니다.
   정답표 사진이면 그대로 읽고, 문제지면 AI가 풉니다. **AI가 푼 정답은 틀릴 수 있어서** 초안만 채우고 저장·열기는 선생님이 합니다. 사진은 저장하지 않습니다. 장당 API 요금이 듭니다.
-  **서술형**: `exams.written` 에 `[{label, answer, lines}]` (2026-12-26, `sql/migrate_exams.sql` 맨 아래 한 줄). 자동 채점하지 않고, 종이 답안지(`omr.html`)의 서술형 칸과 정답지(`omr.html?key=1`)에만 씁니다. 모범답안은 학생 API·`sheet` 응답에 **내려주지 않습니다**. 사진은 `exams.html` 의 `shots` 에 쌓여 한 장씩 여러 번 올려도 합쳐집니다.
+  **서술형**: `exams.written` 에 `[{label, answer, lines}]` (2026-12-26, `sql/migrate_exams.sql` 맨 아래 한 줄). 종이 답안지(`omr.html`)의 서술형 칸과 정답지(`omr.html?key=1`)에 씁니다. 모범답안은 학생 API·`sheet` 응답에 **내려주지 않습니다**. 사진은 `exams.html` 의 `shots` 에 쌓여 한 장씩 여러 번 올려도 합쳐집니다.
+  **서술형 배점·점수**: 서술형마다 `points`(배점). 객관식 배점을 따로 안 넣으면 만점 100 = 서술형 배점 합 + 객관식(나머지를 고르게). 학생별 점수는 `exam_submissions.written` (`[{label, score, text, note, graded}]`), 넣는 곳은 결과 화면의 점수 칸 → `submit-for`·`set-written`. 계산은 `lib/exam.js` 의 `grade(exam, answers, written)`.
+  **종이 답안지 사진 채점**: 결과 화면의 「📷 사진」. 객관식은 `omr-read.js` 가 **브라우저 안에서** 읽습니다(AI·요금 없음): 네 모서리 검은 네모로 사진을 펴고 칸의 어두운 정도를 잽니다. 칸 위치는 `omr.html` 을 숨겨 띄워 재 오므로 답안지 모양을 바꿔도 따로 고칠 곳이 없습니다. 맨 위 검은 띠(`.code`)는 시험 표식 — 다른 시험·옛 답안지를 걸러 냅니다. **`.mark`·`.code`·`.row i`·`.col .th` 클래스 이름을 바꾸면 사진 채점이 깨집니다.**
+  서술형은 같은 사진을 `api/exam-scan.js` 의 `written` → `lib/scan.js` `gradeWritten()` 이 Claude 에게 보여 쓴 글과 점수를 **제안**받습니다(학생당 1회 요금). 제안은 칸에만 채우고, **선생님이 확인해 저장해야** 점수가 됩니다 — 자동 저장으로 바꾸지 말 것. 채점 지침은 `gradeGuideline()`.
   고친 뒤 점검: `node scripts/verify/exam-unit.mjs` · `node scripts/verify/scan-unit.mjs` (둘 다 진짜 Claude 를 부르지 않습니다).
 - **레벨테스트** `leveltest.html`+`api/leveltest.js` — 따로 떠 있는 레벨테스트 앱의 **선생님 화면만** 여기로 옮긴 것.
   신청 확인 · 학생 추가 · 응시 코드 발급 · **응시 링크·결과지를 학부모에게 문자로 바로**(솔라피 일반 문자, `lib/solapi.js` 의 `sendSms`).
