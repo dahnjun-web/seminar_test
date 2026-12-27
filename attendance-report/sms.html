@@ -275,8 +275,9 @@ dialog.modal::backdrop { background: rgba(31, 35, 40, .45); }
       </div>
       <div class="only" id="sms-b">
       <div>
-        <span class="lab">사진 붙이기</span>
-        <label class="drop" id="drop"><span id="drop-text">사진 한 장을 눌러서 고르거나 여기에 끌어다 놓으세요 (JPG · PNG 등, 큰 사진은 문자에 맞게 자동으로 줄입니다)</span><input type="file" class="sr" id="file" accept="image/*"></label>
+        <span class="lab">사진 · PDF 붙이기</span>
+        <label class="drop" id="drop"><span id="drop-text">사진 한 장이나 PDF 를 눌러서 고르거나 여기에 끌어다 놓으세요 (큰 사진은 문자에 맞게 자동으로 줄이고, PDF 는 글에 링크로 넣습니다)</span><input type="file" class="sr" id="file" accept="image/*,application/pdf"></label>
+        <p class="muted" id="pdf-on" style="margin:var(--s1) 0 0"></p>
         <p class="muted" id="img-on" hidden style="margin:var(--s1) 0 0"><span id="img-name"></span> <button class="btn sm quiet" type="button" id="img-off">사진 빼기</button></p>
         <p class="err" id="img-err" role="alert"></p>
       </div>
@@ -440,7 +441,7 @@ const ERR = {
   key: "열쇠가 맞지 않습니다.", not_configured: "문자 보내기가 아직 연결되지 않았습니다.", no_body: "보낼 글을 써 주세요.", no_recipients: "받는 사람을 한 명 이상 넣어 주세요.",
   too_long: "글이 2000byte 를 넘습니다. 줄여 주세요.", bad_char: "문자로는 그림 이모티콘을 보낼 수 없습니다 (받는 쪽에서 깨집니다). 「문자용 이모티콘」을 쓰거나 카톡 알림톡으로 보내 주세요.", past: "예약 시각이 지났습니다. 다시 골라 주세요.",
   night_ad: "광고 문자는 밤 9시부터 아침 8시까지 보낼 수 없습니다.", no_optout: "광고 문자에 넣을 무료 수신거부 번호가 설정되지 않았습니다.",
-  daily_limit: "오늘 보낼 수 있는 건수를 넘습니다.", kakao_off: "카톡 알림톡이 아직 연결되지 않았습니다 (SOLAPI_PFID).", kakao_template: "이 알림톡 틀을 찾지 못했습니다. 틀을 다시 골라 주세요.", kakao_empty: "비어 있는 칸이 있어 알림톡을 보낼 수 없습니다. 직접 넣은 번호에는 학생 정보가 들어가지 않습니다.", test_only: "시험 중에는 정해 둔 번호로만 보낼 수 있습니다.", reserve_off: "예약 보내기는 아직 꺼 두었습니다.", send_failed: "솔라피가 문자를 받지 않았습니다.", bad_image: "JPG 사진(200KB 까지)만 붙일 수 있습니다.", duplicate: "방금 같은 문자를 이미 보냈습니다.", not_found: "이미 없어진 항목입니다.", too_late: "이미 나갔거나 나가는 중이라 취소할 수 없습니다.",
+  daily_limit: "오늘 보낼 수 있는 건수를 넘습니다.", kakao_off: "카톡 알림톡이 아직 연결되지 않았습니다 (SOLAPI_PFID).", kakao_template: "이 알림톡 틀을 찾지 못했습니다. 틀을 다시 골라 주세요.", kakao_empty: "비어 있는 칸이 있어 알림톡을 보낼 수 없습니다. 직접 넣은 번호에는 학생 정보가 들어가지 않습니다.", bad_file: "PDF 파일이 아니거나 너무 큽니다 (3MB 까지).", test_only: "시험 중에는 정해 둔 번호로만 보낼 수 있습니다.", reserve_off: "예약 보내기는 아직 꺼 두었습니다.", send_failed: "솔라피가 문자를 받지 않았습니다.", bad_image: "JPG 사진(200KB 까지)만 붙일 수 있습니다.", duplicate: "방금 같은 문자를 이미 보냈습니다.", not_found: "이미 없어진 항목입니다.", too_late: "이미 나갔거나 나가는 중이라 취소할 수 없습니다.",
 };
 const why = (e) => e.text || ERR[e.code] || "처리하지 못했습니다. 잠시 뒤 다시 눌러 주세요.";
 
@@ -560,10 +561,22 @@ async function shrink(file) {
   }
   throw new Error("too big");
 }
+async function attachPdf(file) {
+  if (file.size > 3 * 1024 * 1024) return ($("img-err").textContent = "PDF 가 너무 큽니다 (3MB 까지). 용량을 줄여서 다시 붙여 주세요.");
+  $("drop-text").textContent = "PDF 를 올리는 중…";
+  try {
+    const data = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1]); fr.onerror = no; fr.readAsDataURL(file); });
+    const out = await api("file", { name: file.name, data });
+    body.setSelectionRange(body.value.length, body.value.length);
+    insert((body.value && !/\n$/.test(body.value) ? "\n" : "") + out.url);
+    $("pdf-on").textContent = "PDF 링크를 글 끝에 넣었습니다: " + file.name + " (받는 사람이 누르면 열립니다 · " + out.days + "일 동안)";
+  } catch (e) { $("img-err").textContent = why(e); }
+  $("drop-text").textContent = "사진 한 장이나 PDF 를 눌러서 고르거나 여기에 끌어다 놓으세요 (큰 사진은 문자에 맞게 자동으로 줄이고, PDF 는 글에 링크로 넣습니다)"; $("file").value = "";
+}
 async function attach(file) {
   $("img-err").textContent = "";
   if (!file) return;
-  if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) return ($("img-err").textContent = "PDF 는 문자에 붙일 수 없습니다 (사진 문자는 사진만 받습니다). 화면을 캡처한 사진으로 붙여 주세요.");
+  if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) return attachPdf(file);
   if (!/^image\//.test(file.type)) return ($("img-err").textContent = "사진 파일만 붙일 수 있습니다.");
   if (file.size > IMAGE.maxOriginal) return ($("img-err").textContent = "사진이 너무 큽니다 (30MB 까지).");
   $("drop-text").textContent = "문자에 맞게 줄여서 올리는 중…";
@@ -574,7 +587,7 @@ async function attach(file) {
     image = { id: out.imageId, name: file.name }; $("img-on").hidden = false; $("drop").hidden = true;
     $("img-name").textContent = "붙인 사진: " + file.name + (small.changed ? " (" + small.w + "×" + small.h + ", " + Math.round(small.blob.size / 1024) + "KB 로 줄임)" : "");
   } catch (e) { $("img-err").textContent = e.code || e.status ? why(e) : "이 사진은 열 수 없습니다. JPG 나 PNG 로 바꿔서 다시 붙여 주세요."; }
-  $("drop-text").textContent = "사진 한 장을 눌러서 고르거나 여기에 끌어다 놓으세요 (JPG · PNG 등, 큰 사진은 문자에 맞게 자동으로 줄입니다)"; $("file").value = ""; requestKey = ""; paintCount();
+  $("drop-text").textContent = "사진 한 장이나 PDF 를 눌러서 고르거나 여기에 끌어다 놓으세요 (큰 사진은 문자에 맞게 자동으로 줄이고, PDF 는 글에 링크로 넣습니다)"; $("file").value = ""; requestKey = ""; paintCount();
 }
 $("file").addEventListener("change", () => attach($("file").files[0]));
 ["dragover", "dragleave", "drop"].forEach((t) => $("drop").addEventListener(t, (e) => { e.preventDefault(); $("drop").classList.toggle("over", t === "dragover"); if (t === "drop") attach(e.dataTransfer.files[0]); }));

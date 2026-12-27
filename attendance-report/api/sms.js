@@ -11,6 +11,8 @@
 //   SMS_RESERVE_OK   1 이면 예약 보내기를 켭니다. 솔라피 예약을 내 번호로 시험해 본 뒤에 켜세요.
 //   SOLAPI_API_KEY · SOLAPI_API_SECRET · SOLAPI_SENDER  (이미 쓰는 것)
 //
+// GET /api/sms?f=<이름>  — 문자에 넣은 PDF 링크를 엽니다 (열쇠 없이, 이름을 아는 사람만. lib/sms-files.js)
+//
 // 표: sms_templates · sms_messages · sms_message_recipients (sql/migrate_sms.sql)
 // 규칙(글자 수·학생 정보 넣기·보내기 전 검사)은 lib/sms.js 와 sms-rules.js 한 곳.
 
@@ -20,6 +22,7 @@ import { kstNow } from "../lib/time.js";
 import { byRoster } from "../lib/roster.js";
 import { smsConfigured, solapiConfigured, sendSmsMany, listGroupMessages, cancelSchedule, uploadMmsImage, alimtalkTemplates } from "../lib/solapi.js";
 import * as S from "../lib/sms.js";
+import { PDF_MAX, KEEP_DAYS, fileAlive, isPdf, putPdf, getPdf } from "../lib/sms-files.js";
 
 const T = { tpl: "sms_templates", msg: "sms_messages", rcpt: "sms_message_recipients" };
 const CHUNK = 100;   // 솔라피에 한 번에 넘기는 건수 (한도를 문서에서 확인하지 못해 넉넉히 작게)
@@ -118,6 +121,14 @@ export async function reconcile() {
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
+  if (req.method === "GET" && req.query && req.query.f) {
+    const name = String(req.query.f);
+    const buf = dbConfigured() && fileAlive(name) ? await getPdf(name).catch(() => null) : null;
+    res.setHeader("X-Robots-Tag", "noindex");
+    if (!buf) return res.status(404).setHeader("Content-Type", "text/plain; charset=utf-8").send("파일이 없거나 볼 수 있는 기간이 지났습니다. 학원으로 문의해 주세요.");
+    res.setHeader("Content-Type", "application/pdf"); res.setHeader("Content-Disposition", "inline");
+    return res.status(200).send(buf);
+  }
   if (req.method !== "POST") return bad(res, 405, "bad_request", "POST 로 불러 주세요.");
   if (!env("SMS_KEY") || !smsConfigured() || !dbConfigured()) {
     return bad(res, 503, "not_configured", "문자 보내기가 아직 연결되지 않았습니다. Vercel 환경변수 SMS_KEY · SOLAPI_API_KEY · SOLAPI_API_SECRET · SOLAPI_SENDER 를 넣고 Redeploy 해주세요.");
@@ -167,6 +178,15 @@ export default async function handler(req, res) {
       if (!S.IMAGE.types.includes(b.type) || !data || data.length * 0.75 > S.IMAGE.maxBytes + 1024) return bad(res, 400, "bad_image");
       const out = await uploadMmsImage(data, b.name);
       return out.ok ? res.status(200).json({ imageId: out.fileId }) : bad(res, 502, "bad_image", out.reason);
+    }
+
+    if (action === "file") {
+      const buf = Buffer.from(String(b.data || ""), "base64");
+      if (!isPdf(buf) || buf.length > PDF_MAX) return bad(res, 400, "bad_file");
+      const out = await putPdf(buf);
+      if (!out.ok) return bad(res, 502, "bad_file", out.reason);
+      const host = String(req.headers["x-forwarded-host"] || req.headers.host || "");
+      return res.status(200).json({ url: "https://" + host + "/api/sms?f=" + out.name, days: KEEP_DAYS });
     }
 
     if (action === "preview" || action === "send") {
