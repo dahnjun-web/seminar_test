@@ -26,6 +26,9 @@
   .muted { color:var(--muted); font-size:13px; }
   .err { color:var(--absent); font-size:13px; }
   .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:12px; }
+  .clshead { margin:22px 2px 8px; font-size:15px; font-weight:800; color:var(--green); border-bottom:2px solid var(--green); padding-bottom:5px; }
+  .clshead:first-child { margin-top:4px; }
+  .clshead span { font-size:12px; font-weight:700; color:var(--muted); margin-left:4px; }
   .stuhead { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
   .nm { font-size:16px; font-weight:800; }
   a.nm { color:inherit; text-decoration:none; border-bottom:1px dashed #cfcbc0; }
@@ -298,6 +301,20 @@ function segHtml(i, field, opts, cur){
     `<button data-v="${esc(o.v)}"${(cur??"")===o.v?' class="on"':""}>${esc(o.t)}</button>`).join("") + `</div>`;
 }
 
+// ── 반 묶음 (데일리 리포트 화면 전용) ──
+//   "18:30" → 1110(분). 시각이 없으면(보강) 맨 뒤.
+function classTime(r){
+  const m = /^(\d{1,2}):(\d{2})/.exec(r.scheduled || "");
+  return m ? Number(m[1]) * 60 + Number(m[2]) : 99999;
+}
+//   같은 시각이면 초 → 중 → 고, 그 안에서는 학년 숫자 순.
+function gradeRank(g){
+  const m = /(초|중|고)\s*(\d+)?/.exec(g || "");
+  return m ? "초중고".indexOf(m[1]) * 10 + Number(m[2] || 0) : 99;
+}
+function classKey(r){ return r.scheduled ? r.scheduled + "|" + (r.grade || "") : "보강"; }
+function classLabel(r){ return r.scheduled ? r.scheduled + (r.grade ? " · " + r.grade : "") : "보강 (정규 수업일 아님)"; }
+
 function render(){
   const q = ($("#q").value||"").trim();
   const rows = ROWS.filter(r => !q || (r.name||"").indexOf(q) > -1);
@@ -329,7 +346,22 @@ function render(){
     $("#list").innerHTML = '<div class="muted">' + 안내 + '</div>';
     return;
   }
-  $("#list").innerHTML = rows.map(r => cardHtml(ROWS.indexOf(r))).join("");
+  // 반별로, 수업이 일찍 시작하는 반부터 보여줍니다 (반 = 같은 시각 + 같은 학년).
+  //   같은 반 안에서는 서버가 준 순서(명단 순서 — lib/roster.js) 그대로입니다.
+  //   ROWS 자체는 건드리지 않습니다 — 카드의 data-i 가 ROWS 의 자리 번호라서요.
+  //   그날 예정 시각이 없는 학생(보강)은 맨 아래 「보강」 묶음으로 갑니다.
+  const sorted = rows.map((r, n) => ({ r, n })).sort((a, b) =>
+    classTime(a.r) - classTime(b.r) || gradeRank(a.r.grade) - gradeRank(b.r.grade)
+    || String(a.r.grade||"").localeCompare(String(b.r.grade||""), "ko") || a.n - b.n).map(x => x.r);
+  const 인원 = {};
+  for (const r of sorted) 인원[classKey(r)] = (인원[classKey(r)] || 0) + 1;
+  let 앞반 = null;
+  $("#list").innerHTML = sorted.map(r => {
+    const k = classKey(r);
+    const head = k === 앞반 ? "" : `<div class="clshead">${esc(classLabel(r))} <span>${인원[k]}명</span></div>`;
+    앞반 = k;
+    return head + cardHtml(ROWS.indexOf(r));
+  }).join("");
   renderRetestBtn();
 }
 
