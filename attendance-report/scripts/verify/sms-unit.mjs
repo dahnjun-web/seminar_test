@@ -93,6 +93,8 @@ ck("비어 있는 정보와 모르는 이름을 알려준다", (() => { const r 
 ck("휴대전화만 받는다", R.normPhone("010-0000-0005") === "01000000005" && R.normPhone("055-123-4567") === "" && R.normPhone("0101234") === "");
 ck("여러 번호를 나눈다", (() => { const r = R.splitPhones("010-0000-0001, 01000000002\n010-0000-0001 abc"); return r.ok.length === 2 && r.bad[0] === "abc"; })());
 ck("이모지를 찾아낸다", R.badChars("안녕😀").length === 1 && R.badChars("안녕 ▶ ★").length === 0);
+ck("❤️ ⭐ ✅ 처럼 작은 그림 이모티콘도 찾아낸다", R.badChars("❤️").length === 1 && R.badChars("⭐✅⏰").length === 3);
+ck("문자용 이모티콘은 전부 문자로 보낼 수 있다", R.badChars(R.SMS_SYMBOLS.join(" ")).length === 0, R.badChars(R.SMS_SYMBOLS.join(" ")));
 ck("밤 9시~아침 8시(한국)", R.isNight("2026-01-01T12:00:00Z") === true && R.isNight("2026-01-01T03:00:00Z") === false);
 ck("상태 코드", R.statusOf("4000") === "sent" && R.statusOf("3000") === "pending" && R.statusOf("3010") === "failed");
 
@@ -194,6 +196,7 @@ ck("그 뒤 같은 것을 다시 눌러도 나가지 않는다", r.status === 40
 console.log("보낸 내역 · 결과 맞추기");
 r = await call({ action: "sent", from: today, to: today });
 ck("오늘 보낸 내역이 보인다", r.status === 200 && r.out.rows.length === T.sms_message_recipients.length && r.out.rows[0].by !== undefined, r.out.rows.length);
+ck("보내는 번호와 학생ID 도 같이 온다", r.out.rows.every((x) => x.sender === "01000000000") && r.out.rows.some((x) => x.code === "ben04") && r.out.rows.every((x) => x.image === false), r.out.rows[0]);
 r = await call({ action: "sent", from: today, to: today, q: "박가짜" });
 ck("이름으로 찾기", r.out.rows.length > 0 && r.out.rows.every((x) => x.label.includes("박가짜")), r.out.rows);
 r = await call({ action: "sent", from: "2020-01-01", to: "2020-01-02" });
@@ -269,6 +272,8 @@ const kr = T.sms_message_recipients[T.sms_message_recipients.length - 1];
 ck("표에 알림톡으로 적힌다 (틀 ID · 칸 값 · 보인 글)", kr.msg_type === "ATA" && kr.rendered_body === "박가짜 학생이 12/27 결석했습니다." && kr.kakao_vars["#{학생이름}"] === "박가짜" && T.sms_messages[T.sms_messages.length - 1].kakao_template_id === "KA01TP_a", kr);
 r = await call({ action: "send", requestKey: rk(), channel: "kakao", templateId: "KA01TP_a", vars: kv, studentIds: ["s4"], mode: "direct", disableSms: true });
 ck("문자로 대신 보내기를 끄면 그대로 넘어간다", r.status === 200 && sent()[0].body.messages[0].kakaoOptions.disableSms === true, sent()[0]);
+r = await call({ action: "send", requestKey: rk(), channel: "kakao", templateId: "KA01TP_a", vars: { 학생이름: "[[이름]] 😊", 날짜: "12/27 👍" }, studentIds: ["s4"], mode: "direct" });
+ck("알림톡 칸에는 그림 이모티콘을 넣어도 나간다", r.status === 200 && sent()[0].body.messages[0].kakaoOptions.variables["#{학생이름}"] === "박가짜 😊", r);
 process.env.SMS_TEST_ONLY = "010-0000-0001";   // 가짜 번호 (점검용)
 r = await call({ action: "send", requestKey: rk(), channel: "kakao", templateId: "KA01TP_a", vars: kv, studentIds: ["s4"], mode: "direct" });
 ck("시험 중에는 알림톡도 정해 둔 번호로만", r.status === 400 && r.out.code === "test_only" && sent().length === 0, r);

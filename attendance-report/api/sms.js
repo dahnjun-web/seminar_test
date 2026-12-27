@@ -219,9 +219,12 @@ export default async function handler(req, res) {
       const from = day.test(b.from) ? b.from : kstNow().date, to = day.test(b.to) ? b.to : kstNow().date;
       const rows = await select(T.rcpt, `created_at=gte.${encodeURIComponent(from + "T00:00:00+09:00")}&created_at=lte.${encodeURIComponent(to + "T23:59:59+09:00")}&status=in.(pending,sent,failed,cancelled)&order=created_at.desc&limit=2000`);
       const ids = [...new Set(rows.map((r) => r.message_id))];
-      const msgs = ids.length ? await select(T.msg, `id=in.(${ids.join(",")})&select=id,sent_by`) : [];
+      const msgs = ids.length ? await select(T.msg, `id=in.(${ids.join(",")})&select=id,sent_by,sender_phone,image_id`) : [];
+      const sids = [...new Set(rows.map((r) => r.student_id).filter(Boolean))];
+      const studs = sids.length ? await select("students", `id=in.(${sids.join(",")})&select=id,student_code`) : [];
+      const of = (r) => msgs.find((m) => m.id === r.message_id) || {};
       const q = String(b.q || "").trim().toLowerCase();
-      const list = rows.map((r) => ({ id: r.id, at: r.sent_at || r.created_at, by: (msgs.find((m) => m.id === r.message_id) || {}).sent_by || "", label: r.display_label, phone: r.phone, text: r.rendered_body, kind: r.msg_type, bytes: r.byte_len, status: r.status, reason: r.fail_reason || "" }))
+      const list = rows.map((r) => ({ id: r.id, at: r.sent_at || r.created_at, by: of(r).sent_by || "", sender: of(r).sender_phone || "", code: (studs.find((s) => s.id === r.student_id) || {}).student_code || "", image: !!of(r).image_id, label: r.display_label, phone: r.phone, text: r.rendered_body, kind: r.msg_type, bytes: r.byte_len, status: r.status, reason: r.fail_reason || "" }))
         .filter((r) => !q || (r.label + " " + r.phone + " " + S.fmtPhone(r.phone) + " " + r.text).toLowerCase().includes(q));
       return res.status(200).json({ rows: list });
     }

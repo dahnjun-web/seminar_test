@@ -35,10 +35,18 @@ export function kindOf(text, hasImage) {
 export const KIND_NAME = { SMS: "단문", LMS: "장문", MMS: "사진", ATA: "알림톡" };
 
 // 문자로 못 보내는 글자(이모지 등)를 찾아 돌려줍니다. 완벽하지는 않고 흔한 것만 잡습니다.
+// 문자(SMS·LMS·MMS)는 통신사 규격(한글 완성형)에 있는 글자만 갑니다. 😀 같은 그림 이모티콘은 받는 쪽에서 깨지므로 막습니다.
+// 아래는 문자에서도 그대로 보이는 기호 — 화면의 「문자용 이모티콘」 버튼이 이것을 씁니다.
+export const SMS_SYMBOLS = ["★", "☆", "♥", "♡", "♣", "♠", "♪", "♬", "☎", "☞", "☜", "◆", "■", "●", "▶", "◀", "▲", "▼", "→", "※", "^^", "^_^", "(^o^)", "ㅎㅎ", "ㅠㅠ", ":)"];
+// 알림톡은 그림 이모티콘도 됩니다 (알림톡 칸에 넣는 용도)
+export const KAKAO_EMOJI = ["😊", "😄", "👍", "🙏", "❤️", "🎉", "👏", "📚", "✏️", "📢", "⭐", "✅", "⏰", "📅"];
+const SMS_OK = new Set("★☆☎☏☜☞♀♂♠♡♣♤♥♧♨♩♪♬♭⌒");
 export function badChars(text) {
   const found = [];
   for (const ch of String(text || "")) {
-    if (ch.codePointAt(0) > 0xffff && !found.includes(ch)) found.push(ch);
+    const c = ch.codePointAt(0);
+    const bad = c > 0xffff || c === 0xfe0f || c === 0x200d || ((c >= 0x2300 && c <= 0x23ff) || (c >= 0x2600 && c <= 0x27bf) || (c >= 0x2b00 && c <= 0x2bff)) && !SMS_OK.has(ch);
+    if (bad && c !== 0xfe0f && c !== 0x200d && !found.includes(ch)) found.push(ch);
   }
   return found;
 }

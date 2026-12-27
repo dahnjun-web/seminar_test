@@ -203,7 +203,7 @@ dialog.modal::backdrop { background: rgba(31, 35, 40, .45); }
   <nav aria-label="문자 메뉴">
     <a href="/" title="홈으로">🏠 홈</a>
     <a href="#send" data-view="send">보내기</a>
-    <a href="#sent" data-view="sent">보낸 내역</a>
+    <a href="#sent" data-view="sent">문자·카톡 내역</a>
     <a href="#reserved" data-view="reserved">예약</a>
   </nav>
 </header>
@@ -232,6 +232,11 @@ dialog.modal::backdrop { background: rgba(31, 35, 40, .45); }
         <p class="muted" style="margin:0">알림톡은 카카오 검수를 통과한 틀로만 보낼 수 있습니다. 틀의 문장은 바꿀 수 없고, 아래 칸에 들어갈 말만 정합니다. 칸에는 글을 그대로 쓰거나 [[이름]] 같은 학생 정보를 넣을 수 있습니다.</p>
         <div class="tpl-body" id="k-content" hidden aria-label="틀의 문장"></div>
         <div id="k-vars" style="display:grid;gap:var(--s2)"></div>
+        <div>
+          <span class="lab" id="kemo-lab">이모티콘 넣기</span>
+          <div class="tags" id="kemo" role="group" aria-labelledby="kemo-lab"></div>
+          <p class="muted" style="margin:var(--s1) 0 0">넣을 칸을 먼저 누른 뒤 고르세요.</p>
+        </div>
         <label class="check"><input type="checkbox" id="k-fallback" checked><span>카톡이 안 가면 문자로 대신 보내기</span></label>
         <p class="err" id="k-err" role="alert"></p>
       </div>
@@ -246,6 +251,12 @@ dialog.modal::backdrop { background: rgba(31, 35, 40, .45); }
         <span class="lab" id="tags-lab">학생 정보 넣기</span>
         <div id="tags" role="group" aria-labelledby="tags-lab" style="display:grid;gap:var(--s1)"></div>
         <p class="muted" style="margin:var(--s1) 0 0">글에 [[ 를 쳐도 고를 수 있습니다. 실제 길이는 미리 보기에서 사람마다 다시 셉니다.</p>
+      </div>
+      <div>
+        <span class="lab" id="emo-lab">문자용 이모티콘</span>
+        <div class="tags" id="emo" role="group" aria-labelledby="emo-lab"></div>
+        <p class="err" id="body-bad" role="alert"></p>
+        <p class="muted" style="margin:var(--s1) 0 0">문자는 통신사 규격 때문에 😀 같은 그림 이모티콘이 깨집니다. 문자에서 그대로 보이는 것만 모았습니다. 그림 이모티콘은 카톡 알림톡에서 쓸 수 있습니다.</p>
       </div>
       <div>
         <label class="check"><input type="checkbox" id="is-ad"><span>광고 문자입니다 (글머리에 (광고)를 붙입니다)</span></label>
@@ -320,10 +331,20 @@ dialog.modal::backdrop { background: rgba(31, 35, 40, .45); }
       <button class="btn ghost" type="button" id="s-refresh" title="아직 결과를 기다리는 문자의 결과를 다시 받아 옵니다">결과 새로 받기</button>
       <button class="btn quiet" type="button" id="s-csv">파일로 받기</button>
     </div>
+    <div class="bar" style="margin-top:var(--s2)">
+      <div class="radios" role="radiogroup" aria-label="보낸 방법">
+        <label class="check"><input type="radio" name="s-ch" value="" checked><span>전체</span></label>
+        <label class="check"><input type="radio" name="s-ch" value="sms"><span>문자 내역</span></label>
+        <label class="check"><input type="radio" name="s-ch" value="kakao"><span>카톡 내역</span></label>
+      </div>
+      <label class="sr" for="s-st">결과</label>
+      <select class="input" id="s-st" style="width:auto"><option value="">결과 모두</option><option value="sent">보냄</option><option value="pending">기다리는 중</option><option value="failed">실패</option><option value="cancelled">취소</option></select>
+      <span class="muted" id="s-total"></span>
+    </div>
     <p class="msg" id="s-msg" role="status"></p>
     <div class="scroll">
       <table class="grid" aria-label="보낸 문자">
-        <thead><tr><th scope="col">보낸 때</th><th scope="col">보낸 사람</th><th scope="col">받는 사람</th><th scope="col">글</th><th scope="col">종류</th><th scope="col">결과</th></tr></thead>
+        <thead><tr><th scope="col">보낸 날</th><th scope="col">시각</th><th scope="col">보낸 사람</th><th scope="col">보내는 번호</th><th scope="col">학생ID</th><th scope="col">받는 사람</th><th scope="col">글</th><th scope="col">종류</th><th scope="col">사진</th><th scope="col">결과</th></tr></thead>
         <tbody id="s-rows"></tbody>
       </table>
     </div>
@@ -407,7 +428,7 @@ dialog.modal::backdrop { background: rgba(31, 35, 40, .45); }
 </dialog>
 
 <script type="module">
-import { LIMIT, FIELDS, KIND_NAME, IMAGE, byteLen, kindOf, fmtPhone, splitPhones, isNight } from "/sms-rules.js";
+import { LIMIT, FIELDS, KIND_NAME, IMAGE, SMS_SYMBOLS, KAKAO_EMOJI, byteLen, kindOf, badChars, fmtPhone, splitPhones, isNight } from "/sms-rules.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -416,7 +437,7 @@ const iconBtn = (name, label, fn) => { const b = el("button", "btn icon"); b.typ
 const say = (id, text, ok) => { $(id).textContent = text || ""; $(id).className = "msg" + (ok ? " ok" : ""); };
 const ERR = {
   key: "열쇠가 맞지 않습니다.", not_configured: "문자 보내기가 아직 연결되지 않았습니다.", no_body: "보낼 글을 써 주세요.", no_recipients: "받는 사람을 한 명 이상 넣어 주세요.",
-  too_long: "글이 2000byte 를 넘습니다. 줄여 주세요.", bad_char: "문자로 보낼 수 없는 글자가 들어 있습니다.", past: "예약 시각이 지났습니다. 다시 골라 주세요.",
+  too_long: "글이 2000byte 를 넘습니다. 줄여 주세요.", bad_char: "문자로는 그림 이모티콘을 보낼 수 없습니다 (받는 쪽에서 깨집니다). 「문자용 이모티콘」을 쓰거나 카톡 알림톡으로 보내 주세요.", past: "예약 시각이 지났습니다. 다시 골라 주세요.",
   night_ad: "광고 문자는 밤 9시부터 아침 8시까지 보낼 수 없습니다.", no_optout: "광고 문자에 넣을 무료 수신거부 번호가 설정되지 않았습니다.",
   daily_limit: "오늘 보낼 수 있는 건수를 넘습니다.", kakao_off: "카톡 알림톡이 아직 연결되지 않았습니다 (SOLAPI_PFID).", kakao_template: "이 알림톡 틀을 찾지 못했습니다. 틀을 다시 골라 주세요.", kakao_empty: "비어 있는 칸이 있어 알림톡을 보낼 수 없습니다. 직접 넣은 번호에는 학생 정보가 들어가지 않습니다.", test_only: "시험 중에는 정해 둔 번호로만 보낼 수 있습니다.", reserve_off: "예약 보내기는 아직 꺼 두었습니다.", send_failed: "솔라피가 문자를 받지 않았습니다.", bad_image: "JPG 사진(200KB 까지)만 붙일 수 있습니다.", duplicate: "방금 같은 문자를 이미 보냈습니다.", not_found: "이미 없어진 항목입니다.", too_late: "이미 나갔거나 나가는 중이라 취소할 수 없습니다.",
 };
@@ -451,7 +472,7 @@ let editId = "";            // 고치고 있는 저장한 글
 let requestKey = "";        // 보내기 한 번마다 새로 만든다 (두 번 눌러도 한 번만 나가게)
 let busy = false;
 let image = null;            // 붙인 사진 { id, name }
-let kTemplates = [], kLoaded = false;   // 카톡 알림톡 틀
+let kTemplates = [], kLoaded = false, kFocus = null;   // 카톡 알림톡 틀 · 마지막으로 누른 칸
 const kVals = {};                       // 틀 ID + 칸 이름 → 넣을 말
 const K_DEFAULT = { 학생이름: "[[이름]]", 이름: "[[이름]]", 학교: "[[학교]]", 학년: "[[학년]]", 선생님: "[[선생님]]", 날짜: "[[날짜]]", 태도: "[[태도]]", 과제: "[[과제]]", 지각: "[[출결]]", 단어테스트: "[[단어점수]]" };
 
@@ -494,7 +515,9 @@ function paintCount() {
   const n = byteLen(body.value), kind = kindOf(body.value, !!image), over = n > LIMIT.LMS;
   const box = $("body-count"); box.textContent = ""; box.className = "count" + (over ? " over" : "");
   box.append(el("span", "pill" + (kind === "SMS" ? " plain" : ""), KIND_NAME[kind]), el("span", "", n + " / " + LIMIT[kind] + "byte"));
-  if (over) body.setAttribute("aria-invalid", "true"); else body.removeAttribute("aria-invalid");
+  const bad = badChars(body.value);
+  $("body-bad").textContent = bad.length ? "문자로는 보낼 수 없는 이모티콘: " + bad.join(" ") + " — 받는 쪽에서 깨집니다. 지우거나 아래 것으로 바꿔 주세요." : "";
+  if (over || bad.length) body.setAttribute("aria-invalid", "true"); else body.removeAttribute("aria-invalid");
   paintButtons();
 }
 function insert(text) {
@@ -563,12 +586,13 @@ function kCur() { return kTemplates.find((t) => t.id === $("k-tpl").value) || nu
 function kVal(t, name) { const k = t.id + "\n" + name; return k in kVals ? kVals[k] : K_DEFAULT[name] || ""; }
 function kVars() { const t = kCur(), o = {}; if (t) t.variables.forEach((n) => { o[n] = kVal(t, n); }); return o; }
 function paintKakao() {
-  const t = kCur(), box = $("k-vars"); box.textContent = "";
+  const t = kCur(), box = $("k-vars"); box.textContent = ""; kFocus = null;
   $("k-content").hidden = !(t && t.content); $("k-content").textContent = t ? t.content : "";
   if (t) t.variables.forEach((name, i) => {
     const row = el("div", "field"), lab = el("label", "", "#{" + name + "}"), inp = el("input", "input");
     inp.id = "k-var-" + i; lab.htmlFor = inp.id; inp.value = kVal(t, name); inp.placeholder = "이 칸에 들어갈 말";
     inp.addEventListener("input", () => { kVals[t.id + "\n" + name] = inp.value; requestKey = ""; paintButtons(); });
+    inp.addEventListener("focus", () => { kFocus = inp; });
     row.append(lab, inp); box.append(row);
   });
   paintButtons();
@@ -591,6 +615,17 @@ function paintChannel() {
 document.querySelectorAll('input[name="channel"]').forEach((r) => r.addEventListener("change", paintChannel));
 $("k-tpl").addEventListener("change", () => { requestKey = ""; paintKakao(); });
 $("k-fallback").addEventListener("change", () => { requestKey = ""; });
+
+// ── 이모티콘 ── 문자에는 문자에서 보이는 기호만, 알림톡 칸에는 그림 이모티콘도
+SMS_SYMBOLS.forEach((s) => { const b = el("button", "tag", s); b.type = "button"; b.setAttribute("aria-label", s + " 넣기"); b.addEventListener("click", () => insert(s)); $("emo").append(b); });
+KAKAO_EMOJI.concat(SMS_SYMBOLS.slice(0, 8)).forEach((s) => {
+  const b = el("button", "tag", s); b.type = "button"; b.setAttribute("aria-label", s + " 넣기");
+  b.addEventListener("click", () => {
+    const inp = kFocus || document.querySelector("#k-vars input"); if (!inp) return;
+    inp.setRangeText(s, inp.selectionStart, inp.selectionEnd, "end"); inp.focus(); inp.dispatchEvent(new Event("input"));
+  });
+  $("kemo").append(b);
+});
 const pad = (n) => String(n).padStart(2, "0");
 const localStamp = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
 document.querySelectorAll('input[name="mode"]').forEach((r) => r.addEventListener("change", () => {
@@ -779,32 +814,46 @@ $("pv-send").addEventListener("click", () => send(Number($("pv-send").dataset.to
 const STATUS = { sent: ["ok", "보냄"], failed: ["no", "실패"], pending: ["wait", "기다리는 중"], scheduled: ["wait", "예약"], cancelled: ["plain", "취소"] };
 const day = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
 const stamp = (iso) => { if (!iso) return ""; const d = new Date(iso); return day(d).slice(5).replace("-", "/") + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
-let sentRows = [], sentPage = 1; const PER = 20;
+let sentAll = [], sentRows = [], sentPage = 1; const PER = 20;
 $("s-to").value = day(new Date()); $("s-from").value = day(new Date(Date.now() - 6 * 86400000));
 async function loadSent() {
   say("s-msg", "불러오는 중…", true); $("s-empty").hidden = true;
-  try { sentRows = (await api("sent", { from: $("s-from").value, to: $("s-to").value, q: $("s-q").value.trim() })).rows || []; sentPage = 1; say("s-msg", ""); paintSent(); }
-  catch (e) { sentRows = []; paintSent(); $("s-empty").hidden = true; say("s-msg", why(e)); }
+  const rowsNow = () => api("sent", { from: $("s-from").value, to: $("s-to").value, q: $("s-q").value.trim() });
+  try {
+    sentAll = (await rowsNow()).rows || [];
+    // 아직 결과를 모르는 것이 있으면 솔라피에 한 번 물어보고 다시 읽습니다
+    if (sentAll.some((r) => r.status === "pending")) { say("s-msg", "결과를 받아 오는 중…", true); try { if ((await api("refresh")).updated) sentAll = (await rowsNow()).rows || []; } catch (e) { /* 결과는 나중에 다시 받으면 됩니다 */ } }
+    sentPage = 1; say("s-msg", ""); paintSent();
+  } catch (e) { sentAll = []; paintSent(); $("s-empty").hidden = true; say("s-msg", why(e)); }
 }
+const isKakao = (r) => r.kind === "ATA";
+const kindText = (r) => (KIND_NAME[r.kind] || r.kind) + " (" + r.bytes + (isKakao(r) ? "자)" : "byte)");
 function paintSent() {
   const tb = $("s-rows"); tb.textContent = "";
+  const ch = document.querySelector('input[name="s-ch"]:checked').value, stf = $("s-st").value;
+  sentRows = sentAll.filter((r) => (!ch || (ch === "kakao") === isKakao(r)) && (!stf || r.status === stf));
+  $("s-total").textContent = "모두 " + sentRows.length + "건";
   const pages = Math.max(1, Math.ceil(sentRows.length / PER)); sentPage = Math.min(sentPage, pages);
   sentRows.slice((sentPage - 1) * PER, sentPage * PER).forEach((r) => {
-    const tr = el("tr"), st = STATUS[r.status] || ["plain", r.status], text = el("td", "clip", r.text); text.title = r.text;
+    const tr = el("tr"), st = STATUS[r.status] || ["plain", r.status], text = el("td", "clip", r.text); text.title = "누르면 글 전체가 보입니다";
+    text.style.cursor = "pointer"; text.addEventListener("click", () => { const open = text.classList.toggle("clip"); text.style.whiteSpace = open ? "" : "pre-wrap"; });
+    const at = stamp(r.at).split(" ");
     const res = el("td"); res.append(el("span", "pill " + st[0], st[1])); if (r.reason) res.append(el("span", "muted", " " + r.reason));
-    tr.append(el("td", "num", stamp(r.at)), el("td", "", r.by || ""), el("td", "", r.label + " (" + fmtPhone(r.phone) + ")"), text, el("td", "", KIND_NAME[r.kind] || r.kind), res); tb.append(tr);
+    tr.append(el("td", "num", at[0]), el("td", "num", at[1] || ""), el("td", "", r.by || ""), el("td", "num", r.sender ? fmtPhone(r.sender) : ""), el("td", "", r.code || "-"), el("td", "", r.label + " (" + fmtPhone(r.phone) + ")"), text, el("td", "", kindText(r)), el("td", "", r.image ? "있음" : "-"), res); tb.append(tr);
   });
   $("s-empty").hidden = sentRows.length > 0;
   const pg = $("s-pager"); pg.textContent = "";
   if (pages > 1) for (let i = 1; i <= pages; i++) { const b = el("button", "btn quiet sm", String(i)); b.type = "button"; if (i === sentPage) b.setAttribute("aria-current", "page"); b.setAttribute("aria-label", i + "쪽"); b.addEventListener("click", () => { sentPage = i; paintSent(); }); pg.append(b); }
 }
 $("s-load").addEventListener("click", loadSent);
+document.querySelectorAll('input[name="s-ch"]').forEach((r) => r.addEventListener("change", () => { sentPage = 1; paintSent(); }));
+$("s-st").addEventListener("change", () => { sentPage = 1; paintSent(); });
 $("s-q").addEventListener("keydown", (e) => { if (e.key === "Enter") loadSent(); });
 $("s-refresh").addEventListener("click", async () => { say("s-msg", "결과를 받아 오는 중…", true); try { const out = await api("refresh"); await loadSent(); say("s-msg", out.updated ? out.updated + "건의 결과가 바뀌었습니다." : "새로 바뀐 결과가 없습니다.", true); } catch (e) { say("s-msg", why(e)); } });
 $("s-csv").addEventListener("click", () => {
   if (!sentRows.length) return say("s-msg", "받을 내역이 없습니다.");
   const q = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
-  const lines = [["보낸 때", "보낸 사람", "받는 사람", "번호", "글", "종류", "결과", "까닭"].map(q).join(",")].concat(sentRows.map((r) => [stamp(r.at), r.by, r.label, fmtPhone(r.phone), r.text, KIND_NAME[r.kind] || r.kind, (STATUS[r.status] || ["", r.status])[1], r.reason].map(q).join(",")));
+  const lines = [["보낸 때", "보낸 사람", "보내는 번호", "학생ID", "받는 사람", "번호", "글", "종류", "사진", "결과", "까닭"].map(q).join(",")].concat(sentRows.map((r) => [stamp(r.at), r.by, r.sender ? fmtPhone(r.sender) : "", r.code || "", r.label, fmtPhone(r.phone), r.text, kindText(r), r.image ? "있음" : "", (STATUS[r.status] || ["", r.status])[1], r.reason].map(q).join(",")));
   const a = el("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv" })); a.download = "문자내역_" + $("s-from").value + "_" + $("s-to").value + ".csv"; a.click(); URL.revokeObjectURL(a.href);
 });
 
