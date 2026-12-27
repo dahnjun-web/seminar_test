@@ -38,13 +38,13 @@ function keyOk(req) {
   return crypto.timingSafeEqual(a, b);
 }
 
-const toStudent = (s) => ({ id: s.id, name: s.name, code: s.student_code || "", school: s.school || "", grade: s.grade || "", teacher: s.teacher || "", status: s.status, phone: S.normPhone(s.phone) });
+const toStudent = (s) => ({ id: s.id, name: s.name, code: s.student_code || "", school: s.school || "", grade: s.grade || "", teacher: s.teacher || "", status: s.status, phone: S.normPhone(s.phone), studentPhone: S.normPhone(s.student_phone) });
 
 // 고른 학생들을 DB 에서 다시 읽습니다 — 받는 번호는 **브라우저가 준 값이 아니라 명단의 번호**입니다.
 async function pickStudents(ids, body) {
   const list = [...new Set((ids || []).filter(isId))];
   if (!list.length) return [];
-  const rows = await select("students", `id=in.(${list.join(",")})&select=id,name,student_code,phone,grade,school,teacher,status`);
+  const rows = await select("students", `id=in.(${list.join(",")})&select=id,name,student_code,phone,student_phone,grade,school,teacher,status`);
   const out = byRoster(rows).map(toStudent);
   if (S.needsToday(body)) {
     const day = kstNow().date;
@@ -132,7 +132,7 @@ export default async function handler(req, res) {
 
     if (action === "students") {
       const status = b.status === "퇴원" ? "퇴원" : "재원";
-      const rows = await select("students", `status=eq.${encodeURIComponent(status)}&select=id,name,student_code,phone,grade,school,teacher,status`);
+      const rows = await select("students", `status=eq.${encodeURIComponent(status)}&select=id,name,student_code,phone,student_phone,grade,school,teacher,status`);
       return res.status(200).json({ students: byRoster(rows).map(toStudent) });
     }
 
@@ -180,10 +180,12 @@ export default async function handler(req, res) {
         if (!tpl) return bad(res, 400, solapiConfigured() ? "kakao_template" : "kakao_off");
         const vars = b.vars && typeof b.vars === "object" ? b.vars : {};
         const students = await pickStudents(b.studentIds, Object.values(vars).join(" "));
-        ({ items, dropped } = S.buildKakaoItems({ tpl, vars, dedupe: b.dedupe !== false, students, phones }));
+        const selfStudents = await pickStudents(b.selfIds, Object.values(vars).join(" "));   // 학생 본인 번호로 받을 학생
+        ({ items, dropped } = S.buildKakaoItems({ tpl, vars, dedupe: b.dedupe !== false, students, selfStudents, phones }));
       } else {
         const students = await pickStudents(b.studentIds, body);
-        ({ items, dropped } = S.buildItems({ body, isAd, imageId, dedupe: b.dedupe !== false, students, phones, optout: env("SMS_OPTOUT") }));
+        const selfStudents = await pickStudents(b.selfIds, body);   // 학생 본인 번호로 받을 학생
+        ({ items, dropped } = S.buildItems({ body, isAd, imageId, dedupe: b.dedupe !== false, students, selfStudents, phones, optout: env("SMS_OPTOUT") }));
       }
       if (action === "preview") {
         if (!kakao && !body.trim()) return bad(res, 400, "no_body");

@@ -390,17 +390,18 @@ dialog.modal::backdrop { background: rgba(31, 35, 40, .45); }
       <label class="sr" for="p-status">재원 상태</label><select class="select" id="p-status"><option value="재원">재원</option><option value="퇴원">퇴원</option></select>
       <label class="sr" for="p-teacher">담당 선생님</label><select class="select" id="p-teacher"><option value="">선생님 모두</option></select>
       <label class="sr" for="p-grade">학년</label><select class="select" id="p-grade"><option value="">학년 모두</option></select>
-      <input class="input grow" id="p-q" placeholder="이름, 학교, 학년, 선생님, 번호 무엇이든 (예: 중1 김)" aria-label="명단에서 찾기">
+      <input class="input grow" id="p-q" placeholder="이름, 학교, 학년, 선생님, 번호 무엇이든 (예: 중1 김)" title="학부모 번호와 학생 번호를 따로 고를 수 있습니다" aria-label="명단에서 찾기">
     </div>
     <p class="msg" id="p-msg" role="status"></p>
     <div class="scroll">
       <table class="grid" aria-label="학생 명단">
         <thead><tr>
-          <th scope="col"><input type="checkbox" id="p-all" aria-label="보이는 학생 모두 고르기"></th>
           <th scope="col"><button type="button" data-sort="name">이름 ↕</button></th>
           <th scope="col"><button type="button" data-sort="school">학교 ↕</button></th>
           <th scope="col"><button type="button" data-sort="grade">학년 ↕</button></th>
-          <th scope="col">담당</th><th scope="col">보호자 번호</th></tr></thead>
+          <th scope="col">담당</th>
+          <th scope="col"><label class="check"><input type="checkbox" id="p-all"> 학부모 번호</label></th>
+          <th scope="col"><label class="check"><input type="checkbox" id="p-all-s"> 학생 번호</label></th></tr></thead>
         <tbody id="p-rows"></tbody>
       </table>
     </div>
@@ -466,7 +467,8 @@ document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("cli
 // ── 상태 ──
 let info = { optout: "", limit: 0, today: 0 };
 let students = [], templates = [];
-const picked = new Map();   // 학생 id → 학생
+const picked = new Map();   // 학생 id → 학생 (학부모 번호로 받음)
+const pickedSelf = new Map();   // 학생 id → 학생 (학생 본인 번호로 받음)
 let manual = [];            // 직접 넣은 번호(숫자만)
 let editId = "";            // 고치고 있는 저장한 글
 let requestKey = "";        // 보내기 한 번마다 새로 만든다 (두 번 눌러도 한 번만 나가게)
@@ -641,13 +643,16 @@ function paintRecipients() {
   for (const s of picked.values()) {
     const li = el("li"); li.append(el("span", "", s.name + " · 보호자 (" + fmtPhone(s.phone) + ")"), iconBtn("x", s.name + " 빼기", () => { picked.delete(s.id); changed(); })); ul.append(li);
   }
+  for (const s of pickedSelf.values()) {
+    const li = el("li"); li.append(el("span", "", s.name + " · 학생 (" + fmtPhone(s.studentPhone) + ")"), iconBtn("x", s.name + " 학생 번호 빼기", () => { pickedSelf.delete(s.id); changed(); })); ul.append(li);
+  }
   manual.forEach((p) => { const li = el("li"); li.append(el("span", "", "직접 넣음 (" + fmtPhone(p) + ")"), iconBtn("x", fmtPhone(p) + " 빼기", () => { manual = manual.filter((x) => x !== p); changed(); })); ul.append(li); });
-  const n = picked.size + manual.length;
+  const n = picked.size + pickedSelf.size + manual.length;
   $("rc-count").textContent = n + "명"; $("rc-empty").hidden = n > 0; $("rc-clear").hidden = n === 0;
 }
 function changed() { requestKey = ""; paintRecipients(); paintButtons(); }
 function paintButtons() {
-  const t = kCur(), people = picked.size + manual.length > 0;
+  const t = kCur(), people = picked.size + pickedSelf.size + manual.length > 0;
   const ready = channel() === "kakao" ? !!t && t.variables.every((n) => kVal(t, n).trim() !== "") && people && !busy
     : body.value.trim() !== "" && people && byteLen(body.value) <= LIMIT.LMS && !busy;
   $("preview-open").disabled = $("send-open").disabled = !ready;
@@ -662,33 +667,38 @@ function addManual() {
 $("manual-add").addEventListener("click", addManual);
 $("manual").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addManual(); } });
 $("dedupe").addEventListener("change", () => { requestKey = ""; });
-$("rc-clear").addEventListener("click", () => { picked.clear(); manual = []; changed(); });
+$("rc-clear").addEventListener("click", () => { picked.clear(); pickedSelf.clear(); manual = []; changed(); });
 
 // ── 명단에서 고르기 ──
-const pick = new Set(); let sortBy = "", sortDir = 1;
+const pick = new Set(), pickS = new Set(); let sortBy = "", sortDir = 1;   // pick = 학부모 번호 · pickS = 학생 번호
 const sel = (id) => $(id).value;
 function visible() {
   const q = sel("p-q").trim().toLowerCase();
   let list = students.filter((s) => (!sel("p-teacher") || s.teacher === sel("p-teacher")) && (!sel("p-grade") || s.grade === sel("p-grade")) &&
-    (!q || q.split(/\s+/).every((w) => [s.name, s.school, s.grade, s.teacher, s.code, s.phone, fmtPhone(s.phone)].join(" ").toLowerCase().includes(w))));
+    (!q || q.split(/\s+/).every((w) => [s.name, s.school, s.grade, s.teacher, s.code, s.phone, fmtPhone(s.phone), s.studentPhone, fmtPhone(s.studentPhone || "")].join(" ").toLowerCase().includes(w))));
   if (sortBy) list = list.slice().sort((a, b) => String(a[sortBy] || "").localeCompare(String(b[sortBy] || ""), "ko") * sortDir);
   return list;
 }
 function paintPick() {
   const list = visible(), tb = $("p-rows"); tb.textContent = "";
   list.forEach((s) => {
-    const tr = el("tr"), c = el("input"); c.type = "checkbox"; c.disabled = !s.phone; c.checked = pick.has(s.id);
-    c.setAttribute("aria-label", s.name + (s.phone ? " 고르기" : " 번호 없음"));
-    c.addEventListener("change", () => { if (c.checked) pick.add(s.id); else pick.delete(s.id); paintPick(); });
-    if (c.checked) tr.setAttribute("aria-selected", "true");
-    const td = el("td"); td.append(c);
-    tr.append(td, el("td", "", s.name), el("td", "", s.school || ""), el("td", "", s.grade || ""), el("td", "", s.teacher || ""), el("td", s.phone ? "num" : "muted", s.phone ? fmtPhone(s.phone) : "번호 없음"));
+    const tr = el("tr");
+    const cell = (num, set, who) => {   // 번호 하나 = 체크 하나
+      const td = el("td", num ? "num" : "muted"); if (!num) { td.textContent = "번호 없음"; return td; }
+      const lab = el("label", "check"), c = el("input"); c.type = "checkbox"; c.checked = set.has(s.id);
+      c.setAttribute("aria-label", s.name + " " + who + " 번호 고르기");
+      c.addEventListener("change", () => { if (c.checked) set.add(s.id); else set.delete(s.id); paintPick(); });
+      lab.append(c, document.createTextNode(" " + fmtPhone(num))); td.append(lab); return td;
+    };
+    if (pick.has(s.id) || pickS.has(s.id)) tr.setAttribute("aria-selected", "true");
+    tr.append(el("td", "", s.name), el("td", "", s.school || ""), el("td", "", s.grade || ""), el("td", "", s.teacher || ""), cell(s.phone, pick, "학부모"), cell(s.studentPhone, pickS, "학생"));
     tb.append(tr);
   });
   $("p-empty").hidden = list.length > 0;
-  const can = list.filter((s) => s.phone), on = can.filter((s) => pick.has(s.id)).length;
-  $("p-all").checked = can.length > 0 && on === can.length; $("p-all").indeterminate = on > 0 && on < can.length; $("p-all").disabled = can.length === 0;
-  $("p-ok").disabled = pick.size === 0; $("p-ok").textContent = pick.size ? pick.size + "명 넣기" : "넣기";
+  const head = (id, key, set) => { const can = list.filter((s) => s[key]), on = can.filter((s) => set.has(s.id)).length; $(id).checked = can.length > 0 && on === can.length; $(id).indeterminate = on > 0 && on < can.length; $(id).disabled = can.length === 0; };
+  head("p-all", "phone", pick); head("p-all-s", "studentPhone", pickS);
+  const cnt = pick.size + pickS.size;
+  $("p-ok").disabled = cnt === 0; $("p-ok").textContent = cnt ? "번호 " + cnt + "개 넣기" : "넣기";
   document.querySelectorAll("#d-pick th").forEach((th) => { const b = th.querySelector("[data-sort]"); if (b) th.setAttribute("aria-sort", b.dataset.sort === sortBy ? (sortDir > 0 ? "ascending" : "descending") : "none"); });
 }
 async function loadStudents() {
@@ -700,14 +710,16 @@ async function loadStudents() {
     say("p-msg", ""); paintPick();
   } catch (e) { say("p-msg", why(e)); }
 }
-$("pick-open").addEventListener("click", () => { pick.clear(); picked.forEach((s) => pick.add(s.id)); $("d-pick").showModal(); loadStudents(); });
+$("pick-open").addEventListener("click", () => { pick.clear(); pickS.clear(); picked.forEach((s) => pick.add(s.id)); pickedSelf.forEach((s) => pickS.add(s.id)); $("d-pick").showModal(); loadStudents(); });
 $("p-status").addEventListener("change", loadStudents);
 ["p-teacher", "p-grade"].forEach((id) => $(id).addEventListener("change", paintPick));
 $("p-q").addEventListener("input", paintPick);
 $("p-all").addEventListener("change", () => { visible().filter((s) => s.phone).forEach((s) => { if ($("p-all").checked) pick.add(s.id); else pick.delete(s.id); }); paintPick(); });
+$("p-all-s").addEventListener("change", () => { visible().filter((s) => s.studentPhone).forEach((s) => { if ($("p-all-s").checked) pickS.add(s.id); else pickS.delete(s.id); }); paintPick(); });
 document.querySelectorAll("#d-pick [data-sort]").forEach((b) => b.addEventListener("click", () => { if (sortBy === b.dataset.sort) sortDir = -sortDir; else { sortBy = b.dataset.sort; sortDir = 1; } paintPick(); }));
 $("p-ok").addEventListener("click", () => {
   students.forEach((s) => { if (pick.has(s.id)) picked.set(s.id, s); else if (picked.has(s.id)) picked.delete(s.id); });
+  students.forEach((s) => { if (pickS.has(s.id)) pickedSelf.set(s.id, s); else if (pickedSelf.has(s.id)) pickedSelf.delete(s.id); });
   $("d-pick").close(); changed();
 });
 
@@ -755,7 +767,7 @@ $("tpl-save").addEventListener("click", async () => {
 
 // ── 미리 보기와 보내기 ──
 const payload = () => {
-  const p = { body: body.value, isAd: $("is-ad").checked, studentIds: [...picked.keys()], phones: manual, dedupe: $("dedupe").checked,
+  const p = { body: body.value, isAd: $("is-ad").checked, studentIds: [...picked.keys()], selfIds: [...pickedSelf.keys()], phones: manual, dedupe: $("dedupe").checked,
     imageId: image ? image.id : null, mode: mode(), at: mode() === "reserve" && $("at").value ? new Date($("at").value).toISOString() : null, sentBy: store.who };
   if (channel() === "kakao") Object.assign(p, { channel: "kakao", templateId: $("k-tpl").value, vars: kVars(), disableSms: !$("k-fallback").checked, body: "", isAd: false, imageId: null });
   return p;
@@ -802,7 +814,7 @@ async function send(total) {
     if (out.note) say("msg", out.note);
     else say("msg", p.mode === "reserve" ? out.total + "건을 예약했습니다. 「예약」에서 볼 수 있습니다." : out.total + "건을 보냈습니다." + (out.failed ? " 그중 " + out.failed + "건은 솔라피가 받지 않았습니다." : "") + " 결과는 「보낸 내역」에서 볼 수 있습니다.", !out.failed);
     info.today = (info.today || 0) + (p.mode === "reserve" ? 0 : out.total); paintToday();
-    picked.clear(); manual = []; requestKey = ""; paintRecipients();
+    picked.clear(); pickedSelf.clear(); manual = []; requestKey = ""; paintRecipients();
   } catch (e) { if ($("d-preview").open) $("d-preview").close(); say("msg", why(e)); }
   busy = false; $("send-open").removeAttribute("aria-busy"); paintButtons();
 }

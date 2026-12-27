@@ -44,7 +44,7 @@ create index if not exists sms_messages_group on sms_messages (group_id);
 create table if not exists sms_message_recipients (
   id            uuid primary key default gen_random_uuid(),
   message_id    uuid not null references sms_messages(id) on delete cascade,
-  target_type   text not null check (target_type in ('guardian','manual')),
+  target_type   text not null check (target_type in ('guardian','student','manual')),
   student_id    uuid references students(id) on delete set null,  -- 학생을 지워도 내역은 남는다
   display_label text not null,                    -- 보낼 때의 이름표 ("김샘플 · 보호자")
   phone         text not null,                    -- 숫자만
@@ -68,3 +68,8 @@ create index if not exists sms_rcpt_created on sms_message_recipients (created_a
 alter table sms_templates enable row level security;
 alter table sms_messages enable row level security;
 alter table sms_message_recipients enable row level security;
+
+-- 학생 본인 번호 — 문자 보내기에서 학부모 번호와 따로 고를 수 있게 (학부모 번호는 phone 그대로)
+alter table students add column if not exists student_phone text;
+alter table sms_message_recipients drop constraint if exists sms_message_recipients_target_type_check;
+alter table sms_message_recipients add constraint sms_message_recipients_target_type_check check (target_type in ('guardian','student','manual'));

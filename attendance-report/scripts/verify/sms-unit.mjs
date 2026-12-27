@@ -12,7 +12,7 @@ process.env.TPL_DAILY = "TPL_fake_daily";   // 가짜 틀 ID (점검용)
 const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 const T = {
   students: [
-    { id: "s1", name: "김가짜", student_code: "ben01", phone: "010-0000-0001", grade: "중1", school: "샘플중", teacher: "가선생", status: "재원" },   // 가짜 번호 (점검용)
+    { id: "s1", name: "김가짜", student_code: "ben01", phone: "010-0000-0001", student_phone: "010-0000-0011", grade: "중1", school: "샘플중", teacher: "가선생", status: "재원" },   // 가짜 번호 (점검용)
     { id: "s2", name: "김가짜동생", student_code: "ben02", phone: "010-0000-0001", grade: "초6", school: "샘플초", teacher: "가선생", status: "재원" },   // 가짜 번호 (점검용, 형제)
     { id: "s3", name: "이가짜", student_code: "ben03", phone: "", grade: "고1", school: "", teacher: "나선생", status: "재원" },
     { id: "s4", name: "박가짜", student_code: "ben04", phone: "010-0000-0004", grade: "고1", school: "샘플고", teacher: "나선생", status: "재원" },   // 가짜 번호 (점검용)
@@ -115,6 +115,12 @@ ck("재원생만, 명단 순서로", r.out.students.length === 4 && r.out.studen
 ck("번호는 숫자만, 없으면 빈 글자", r.out.students[0].phone === "01000000001" && r.out.students[2].phone === "", r.out.students);
 r = await call({ action: "students", status: "퇴원" });
 ck("퇴원생 보기", r.out.students.length === 1 && r.out.students[0].name === "퇴원생", r.out);
+r = await call({ action: "students" });
+ck("명단에 학생 본인 번호도 나온다 (없으면 빈 글자)", r.out.students[0].studentPhone === "01000000011" && r.out.students[1].studentPhone === "", r.out.students);   // 가짜 번호 (점검용)
+r = await call({ action: "preview", body: "[[이름]] 안녕", studentIds: ["s1"], selfIds: ["s1", "s3"] });
+ck("학부모와 학생 본인에게 따로 한 건씩 (학생 번호 없는 학생은 뺀다)", r.out.items.length === 2 && r.out.items[1].phone === "01000000011" && r.out.items[1].label === "김가짜 · 학생" && r.out.items[1].text === "김가짜 안녕", r.out);
+r = await call({ action: "preview", body: "안녕", selfIds: ["s1"] });
+ck("학생 본인에게만 보낼 수도 있다", r.out.items.length === 1 && r.out.items[0].phone === "01000000011", r.out);   // 가짜 번호 (점검용)
 
 console.log("저장한 글");
 r = await call({ action: "template-save", title: "성적표", body: "[[이름]] 학생 성적표를 보냈습니다." });
