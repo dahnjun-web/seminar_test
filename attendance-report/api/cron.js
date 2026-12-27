@@ -6,6 +6,7 @@
 import { select, insert, dbConfigured, DbInputError } from "../lib/db.js";
 import { kstNow } from "../lib/time.js";
 import { tocByBook, advanceProgress, lastAttendedProgress } from "../lib/progress.js";
+import { reconcile } from "./sms.js";
 
 export default async function handler(req, res) {
   // Vercel Cron 외 호출 차단(선택): CRON_SECRET 설정 시 검사
@@ -40,7 +41,11 @@ export default async function handler(req, res) {
     }
     if (toCreate.length) await insert("daily_records", toCreate);
 
-    return res.status(200).json({ date: now.date, created: toCreate.length });
+    // 문자 보내기: 아직 결과를 모르는 문자의 결과를 솔라피에 물어 맞춥니다. 실패해도 위의 리포트 생성에는 영향 없음.
+    let sms = 0;
+    try { sms = await reconcile(); } catch (e) { /* 표가 아직 없거나 솔라피가 꺼져 있으면 조용히 넘어갑니다 */ }
+
+    return res.status(200).json({ date: now.date, created: toCreate.length, sms });
   } catch (e) {
     if (e instanceof DbInputError) return res.status(400).json({ error: e.message });
     return res.status(500).json({ error: String(e.message || e) });

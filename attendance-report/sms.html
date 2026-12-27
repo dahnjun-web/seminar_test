@@ -1,0 +1,831 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>문자 보내기</title>
+<script src="/config.js"></script>
+<style>
+:root {
+  --bg: #faf9f6;
+  --surface: #ffffff;
+  --sunken: #f3f1ec;
+  --line: #e5e2da;
+  --line-input: #868b94;
+  --ink: #1f2328;
+  --muted: #5f6672;
+  --green: #1f7a70;
+  --green-hover: #17605a;
+  --green-soft: #e8f1f0;
+  --on-green: #ffffff;
+  --danger: #a8321f;
+  --danger-soft: #fdecea;
+  --ok: #1d6b3c;
+  --ok-soft: #e6f4ec;
+  --warn: #8a5a12;
+  --warn-soft: #fbf1dd;
+
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --fs-xs: 12px; --fs-sm: 13px; --fs-base: 14px; --fs-lg: 16px; --fs-xl: 19px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 28px; --s7: 40px;
+  --r-sm: 6px; --r-md: 8px; --r-lg: 12px; --r-pill: 999px;
+  --shadow-pop: 0 12px 32px rgba(31, 35, 40, .18);
+  --fast: 120ms; --ease: cubic-bezier(.2, .8, .2, 1);
+  --h-control: 36px; --h-control-sm: 30px;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: var(--fs-base); line-height: 1.55; word-break: keep-all; }
+h1 { margin: 0; font-size: var(--fs-xl); }
+h2 { margin: 0 0 var(--s1); font-size: var(--fs-lg); }
+[hidden] { display: none !important; }
+.muted { color: var(--muted); font-size: var(--fs-sm); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* 머리 */
+header.top { padding: var(--s4) var(--s5); border-bottom: 1px solid var(--line); background: var(--surface); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--s3); }
+header.top nav a { font-size: var(--fs-sm); color: var(--muted); text-decoration: none; margin-left: var(--s3); }
+header.top nav a[aria-current="page"] { color: var(--green); font-weight: 700; }
+
+/* 버튼 */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s1); height: var(--h-control); padding: 0 var(--s3); border: 1px solid var(--green); background: var(--green); color: var(--on-green); border-radius: var(--r-md); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap; transition: background var(--fast) var(--ease); }
+.btn:hover { background: var(--green-hover); border-color: var(--green-hover); }
+.btn.ghost { background: var(--surface); color: var(--green); }
+.btn.ghost:hover { background: var(--green-soft); }
+.btn.quiet { background: var(--surface); color: var(--ink); border-color: var(--line-input); }
+.btn.quiet:hover { background: var(--sunken); }
+.btn.danger { background: var(--surface); color: var(--danger); border-color: var(--danger); }
+.btn.danger:hover { background: var(--danger-soft); }
+.btn.sm { height: var(--h-control-sm); padding: 0 var(--s2); font-size: var(--fs-xs); }
+.btn.icon { width: var(--h-control-sm); height: var(--h-control-sm); padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
+.btn.icon:hover { background: var(--sunken); color: var(--ink); }
+.btn:disabled, .btn[aria-disabled="true"] { background: var(--sunken); border-color: var(--line); color: var(--muted); cursor: not-allowed; }
+.btn[aria-busy="true"] { cursor: progress; opacity: .8; }
+.btn svg { width: 16px; height: 16px; flex: none; }
+:is(.btn, a, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+
+/* 입력 */
+.field label, label.lab { display: block; font-size: var(--fs-sm); font-weight: 600; margin: 0 0 var(--s1); }
+.field .req { color: var(--danger); }
+.input, .select, .textarea { width: 100%; height: var(--h-control); padding: 0 var(--s3); border: 1px solid var(--line-input); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-base); }
+.textarea { height: auto; min-height: 180px; padding: var(--s3); resize: vertical; line-height: 1.6; }
+.textarea[readonly] { background: var(--surface); border-color: var(--line); resize: none; min-height: 0; }
+.input::placeholder, .textarea::placeholder { color: var(--muted); }
+.input:disabled, .select:disabled, .textarea:disabled { background: var(--sunken); color: var(--muted); }
+.input[aria-invalid="true"], .textarea[aria-invalid="true"] { border-color: var(--danger); }
+.err { margin-top: var(--s1); font-size: var(--fs-xs); color: var(--danger); }
+.search { display: flex; gap: var(--s1); }
+.search .input { flex: 1; min-width: 0; }
+.check { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); cursor: pointer; }
+.check input { width: 16px; height: 16px; margin: 0; accent-color: var(--green); flex: none; }
+.check input:disabled + span { color: var(--muted); }
+.radios { display: flex; gap: var(--s4); flex-wrap: wrap; }
+
+/* 글자 수 */
+.count { display: flex; justify-content: flex-end; gap: var(--s2); align-items: center; margin-top: var(--s1); font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.count.over { color: var(--danger); font-weight: 700; }
+
+/* 알약 표식 */
+.pill { display: inline-block; padding: 2px var(--s2); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 700; background: var(--green-soft); color: var(--green-hover); white-space: nowrap; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.no { background: var(--danger-soft); color: var(--danger); }
+.pill.wait { background: var(--warn-soft); color: var(--warn); }
+.pill.plain { background: var(--sunken); color: var(--muted); }
+
+/* 치환 태그 */
+.tags { display: flex; gap: var(--s1); flex-wrap: wrap; align-items: center; }
+.tag { height: var(--h-control-sm); padding: 0 var(--s2); border: 1px solid var(--line-input); border-radius: var(--r-sm); background: var(--surface); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.tag:hover { background: var(--green-soft); border-color: var(--green); color: var(--green-hover); }
+
+/* 카드 */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--s4); }
+.note { padding: var(--s2) var(--s3); border-radius: var(--r-md); background: var(--sunken); font-size: var(--fs-xs); color: var(--muted); }
+.note.warn { background: var(--warn-soft); color: var(--warn); }
+
+/* 메세지함 카드 */
+.tpls { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--s3); }
+.tpl { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
+.tpl-head { display: flex; align-items: center; gap: var(--s1); padding: var(--s2) var(--s2) var(--s1) var(--s3); }
+.tpl-title { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tpl-body { display: block; margin: 0 var(--s3); padding: var(--s2); height: 150px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.6; white-space: pre-wrap; cursor: pointer; }
+.tpl-body:hover { border-color: var(--green); background: var(--green-soft); }
+.tpl .count { padding: 0 var(--s3) var(--s2); }
+.star[aria-pressed="true"] { color: var(--warn); }
+
+/* 수신자 줄 */
+.rcpts { list-style: none; margin: 0; padding: 0; }
+.rcpts li { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) 0; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
+.rcpts li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 표 */
+.scroll { overflow-x: auto; }
+table.grid { width: 100%; border-collapse: collapse; }
+table.grid th, table.grid td { text-align: left; padding: var(--s2); border-bottom: 1px solid var(--line); font-size: var(--fs-sm); vertical-align: middle; }
+table.grid th { background: var(--sunken); font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; font-weight: 600; }
+table.grid th button { all: unset; cursor: pointer; display: inline-flex; gap: var(--s1); align-items: center; }
+table.grid tbody tr:hover { background: var(--bg); }
+table.grid tr[aria-selected="true"] { background: var(--green-soft); }
+table.grid td.clip { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.empty { padding: var(--s6) 0; text-align: center; color: var(--muted); font-size: var(--fs-sm); }
+.pager { display: flex; justify-content: center; align-items: center; gap: var(--s1); margin-top: var(--s3); font-size: var(--fs-sm); }
+.pager .btn[aria-current="page"] { background: var(--green-soft); color: var(--green-hover); border-color: var(--green); }
+
+/* 탭 */
+.tabs { display: flex; gap: var(--s1); border-bottom: 1px solid var(--line); margin-bottom: var(--s3); }
+.tab { all: unset; padding: var(--s2) var(--s3); font-size: var(--fs-sm); color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab[aria-selected="true"] { color: var(--green); font-weight: 700; border-bottom-color: var(--green); }
+
+/* 창 */
+dialog.modal { width: min(960px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 0; border-radius: var(--r-lg); box-shadow: var(--shadow-pop); color: var(--ink); }
+dialog.modal.narrow { width: min(440px, calc(100vw - 32px)); }
+dialog.modal::backdrop { background: rgba(31, 35, 40, .45); }
+.modal-head, .modal-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: var(--s3) var(--s4); }
+.modal-head { border-bottom: 1px solid var(--line); }
+.modal-foot { border-top: 1px solid var(--line); justify-content: flex-end; }
+.modal-body { padding: var(--s4); overflow: auto; max-height: calc(100vh - 200px); }
+#d-pick .modal-body { min-height: min(460px, calc(100vh - 200px)); }
+
+/* 작은 메뉴 */
+.menu { position: relative; display: inline-block; }
+.menu-list { position: absolute; right: 0; top: 100%; z-index: 5; min-width: 96px; margin: var(--s1) 0 0; padding: var(--s1); list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-pop); }
+.menu-list button { all: unset; display: block; width: 100%; box-sizing: border-box; padding: var(--s1) var(--s2); border-radius: var(--r-sm); font-size: var(--fs-sm); cursor: pointer; }
+.menu-list button:hover, .menu-list button:focus-visible { background: var(--sunken); }
+.menu-list button.no { color: var(--danger); }
+
+/* 알림 한 줄 */
+.msg { min-height: 20px; font-size: var(--fs-sm); color: var(--danger); margin: var(--s2) 0; white-space: pre-line; }
+.msg.ok { color: var(--ok); }
+.toast { position: fixed; left: 50%; bottom: var(--s6); transform: translateX(-50%); padding: var(--s2) var(--s4); border-radius: var(--r-md); background: var(--ink); color: #fff; font-size: var(--fs-sm); box-shadow: var(--shadow-pop); }
+
+/* 첨부 */
+.drop { display: grid; place-items: center; gap: var(--s1); padding: var(--s4); border: 1px dashed var(--line-input); border-radius: var(--r-md); background: var(--surface); font-size: var(--fs-xs); color: var(--muted); text-align: center; cursor: pointer; }
+.drop:hover, .drop.over { border-color: var(--green); background: var(--green-soft); color: var(--green-hover); }
+
+/* 전송 화면 3단 */
+.send { display: grid; grid-template-columns: 300px 280px minmax(0, 1fr); gap: var(--s4); align-items: start; max-width: 1280px; margin: 0 auto; padding: var(--s5); }
+.send > section { display: grid; gap: var(--s3); }
+.actions { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: var(--s2); padding: var(--s3) var(--s5); background: var(--surface); border-top: 1px solid var(--line); }
+@media (max-width: 960px) { .send { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+.only { display: contents; }
+.only[hidden] { display: none; }
+  main.page { max-width: 1280px; margin: 0 auto; padding: var(--s5); display: grid; gap: var(--s4); }
+  .bar { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
+  .bar .grow { flex: 1; min-width: 140px; }
+  .bar .input, .bar .select { width: auto; }
+  .save { display: flex; gap: var(--s1); }
+  .save .input { flex: 1; min-width: 0; }
+  .finder { position: relative; }
+  .finder .menu-list { left: 0; right: auto; top: auto; bottom: 100%; }
+  .pv { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--s3); }
+  .pv .tpl-body { cursor: default; height: 170px; }
+  .pv .tpl-body:hover { border-color: var(--line); background: var(--surface); }
+  .warnline { margin: 0 var(--s3) var(--s2); font-size: var(--fs-xs); color: var(--warn); }
+  .sum { font-size: var(--fs-sm); }
+  .when { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
+  td.num, th.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+</style>
+</head>
+<body>
+<!-- 문자 보내기 — 받는 사람을 고르고, 저장한 글을 불러와 학생 정보를 넣어, 지금 또는 예약으로 보냅니다.
+     규칙(글자 수·학생 정보 넣기)은 /sms-rules.js, 서버는 /api/sms.js. 화면의 색·간격은 위 :root 값만 씁니다. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+</svg>
+
+<header class="top">
+  <h1><span data-academy></span> 문자 보내기</h1>
+  <nav aria-label="문자 메뉴">
+    <a href="/" title="홈으로">🏠 홈</a>
+    <a href="#send" data-view="send">보내기</a>
+    <a href="#sent" data-view="sent">보낸 내역</a>
+    <a href="#reserved" data-view="reserved">예약</a>
+  </nav>
+</header>
+
+<main class="page" id="off" hidden>
+  <section class="card">
+    <h2 id="off-title">문자 보내기가 아직 연결되지 않았습니다</h2>
+    <p class="muted" id="off-msg"></p>
+    <p><button class="btn ghost" type="button" id="off-key">열쇠 다시 넣기</button></p>
+  </section>
+</main>
+
+<!-- ── 보내기 ── -->
+<div id="v-send" hidden>
+  <div class="send">
+    <section aria-label="글 쓰기">
+      <div class="radios" role="radiogroup" aria-label="보내는 방법">
+        <label class="check"><input type="radio" name="channel" value="sms" checked><span>문자</span></label>
+        <label class="check"><input type="radio" name="channel" value="kakao"><span>카톡 알림톡</span></label>
+      </div>
+      <div class="only" id="kakao-only" hidden>
+        <div class="field">
+          <label for="k-tpl">알림톡 틀</label>
+          <select class="input" id="k-tpl"></select>
+        </div>
+        <p class="muted" style="margin:0">알림톡은 카카오 검수를 통과한 틀로만 보낼 수 있습니다. 틀의 문장은 바꿀 수 없고, 아래 칸에 들어갈 말만 정합니다. 칸에는 글을 그대로 쓰거나 [[이름]] 같은 학생 정보를 넣을 수 있습니다.</p>
+        <div class="tpl-body" id="k-content" hidden aria-label="틀의 문장"></div>
+        <div id="k-vars" style="display:grid;gap:var(--s2)"></div>
+        <label class="check"><input type="checkbox" id="k-fallback" checked><span>카톡이 안 가면 문자로 대신 보내기</span></label>
+        <p class="err" id="k-err" role="alert"></p>
+      </div>
+      <div class="only" id="sms-a">
+      <div class="field finder">
+        <label for="body">보낼 글</label>
+        <textarea id="body" class="textarea" placeholder="여기에 글을 씁니다. 한글 45자를 넘으면 장문으로 바뀝니다." aria-describedby="body-count"></textarea>
+        <ul class="menu-list" id="finder" hidden aria-label="넣을 학생 정보"></ul>
+        <div class="count" id="body-count" aria-live="polite"></div>
+      </div>
+      <div>
+        <span class="lab" id="tags-lab">학생 정보 넣기</span>
+        <div id="tags" role="group" aria-labelledby="tags-lab" style="display:grid;gap:var(--s1)"></div>
+        <p class="muted" style="margin:var(--s1) 0 0">글에 [[ 를 쳐도 고를 수 있습니다. 실제 길이는 미리 보기에서 사람마다 다시 셉니다.</p>
+      </div>
+      <div>
+        <label class="check"><input type="checkbox" id="is-ad"><span>광고 문자입니다 (글머리에 (광고)를 붙입니다)</span></label>
+        <p class="note warn" id="ad-note" hidden style="margin:var(--s2) 0 0">광고 문자는 글머리에 (광고), 끝에 무료 수신거부 번호가 붙고, 밤 9시부터 아침 8시까지는 보낼 수 없습니다.</p>
+      </div>
+      </div>
+      <div>
+        <div class="radios" role="radiogroup" aria-label="보내는 때">
+          <label class="check"><input type="radio" name="mode" value="direct" checked><span>지금 보내기</span></label>
+          <label class="check"><input type="radio" name="mode" value="reserve"><span>예약해서 보내기</span></label>
+        </div>
+        <div class="when" id="when" hidden style="margin-top:var(--s2)">
+          <label class="sr" for="at">예약 시각</label>
+          <input class="input" type="datetime-local" id="at" style="width:auto">
+        </div>
+      </div>
+      <div class="only" id="sms-b">
+      <div>
+        <span class="lab">사진 붙이기</span>
+        <label class="drop" id="drop"><span id="drop-text">사진 한 장을 눌러서 고르거나 여기에 끌어다 놓으세요 (JPG · PNG 등, 큰 사진은 문자에 맞게 자동으로 줄입니다)</span><input type="file" class="sr" id="file" accept="image/*"></label>
+        <p class="muted" id="img-on" hidden style="margin:var(--s1) 0 0"><span id="img-name"></span> <button class="btn sm quiet" type="button" id="img-off">사진 빼기</button></p>
+        <p class="err" id="img-err" role="alert"></p>
+      </div>
+      <div class="field">
+        <label for="tpl-title" id="save-lab">이 글 저장해 두기</label>
+        <div class="save"><input class="input" id="tpl-title" placeholder="제목 (예: 성적표 안내)" maxlength="40"><button class="btn quiet" type="button" id="tpl-save">저장</button></div>
+        <p class="muted" id="editing" hidden style="margin:var(--s1) 0 0"><span id="editing-name"></span> <button class="btn sm quiet" type="button" id="edit-stop">그만 고치기</button></p>
+      </div>
+      </div>
+      <p class="note warn" id="test-note" hidden></p>
+      <p class="muted">보내는 번호 <b id="sender">–</b> · 오늘 보낸 문자 <b id="today">0</b>건<span id="limit"></span></p>
+    </section>
+
+    <section aria-label="받는 사람">
+      <div class="bar" style="justify-content:space-between"><h2 style="margin:0">받는 사람 <span class="muted" id="rc-count">0명</span></h2>
+        <button class="btn sm" type="button" id="pick-open"><svg><use href="#i-plus"/></svg>명단에서 추가</button></div>
+      <div class="field">
+        <label for="manual">번호 직접 넣기</label>
+        <div class="search"><input class="input" id="manual" inputmode="tel" placeholder="여러 개는 쉼표나 띄어쓰기로" aria-describedby="manual-err"><button class="btn quiet" type="button" id="manual-add">넣기</button></div>
+        <p class="err" id="manual-err" role="alert"></p>
+      </div>
+      <label class="check"><input type="checkbox" id="dedupe" checked><span>같은 번호는 한 번만 (형제)</span></label>
+      <ul class="rcpts" id="rcpts"></ul>
+      <p class="empty" id="rc-empty" style="padding:var(--s3) 0">아직 받는 사람이 없습니다.</p>
+      <button class="btn sm quiet" type="button" id="rc-clear" hidden>모두 빼기</button>
+    </section>
+
+    <section aria-label="저장한 글">
+      <h2 style="margin:0">저장한 글</h2>
+      <div class="search"><input class="input" id="tpl-q" placeholder="저장한 글 찾기" aria-label="저장한 글 찾기"></div>
+      <div class="tpls" id="tpls"></div>
+      <p class="empty" id="tpl-empty" hidden>저장한 글이 없습니다. 글을 쓰고 제목을 붙여 저장해 보세요.</p>
+    </section>
+  </div>
+  <div class="actions">
+    <p class="msg" id="msg" role="status" style="margin:0 auto 0 0"></p>
+    <button class="btn ghost" type="button" id="preview-open" disabled>미리 보기</button>
+    <button class="btn" type="button" id="send-open" disabled>보내기</button>
+  </div>
+</div>
+
+<!-- ── 보낸 내역 ── -->
+<main class="page" id="v-sent" hidden>
+  <section class="card">
+    <div class="bar">
+      <label class="sr" for="s-from">시작일</label><input class="input" type="date" id="s-from">
+      <span class="muted">부터</span>
+      <label class="sr" for="s-to">끝일</label><input class="input" type="date" id="s-to">
+      <span class="muted">까지</span>
+      <input class="input grow" id="s-q" placeholder="이름, 번호, 글에서 찾기" aria-label="보낸 내역에서 찾기">
+      <button class="btn" type="button" id="s-load">찾기</button>
+      <button class="btn ghost" type="button" id="s-refresh" title="아직 결과를 기다리는 문자의 결과를 다시 받아 옵니다">결과 새로 받기</button>
+      <button class="btn quiet" type="button" id="s-csv">파일로 받기</button>
+    </div>
+    <p class="msg" id="s-msg" role="status"></p>
+    <div class="scroll">
+      <table class="grid" aria-label="보낸 문자">
+        <thead><tr><th scope="col">보낸 때</th><th scope="col">보낸 사람</th><th scope="col">받는 사람</th><th scope="col">글</th><th scope="col">종류</th><th scope="col">결과</th></tr></thead>
+        <tbody id="s-rows"></tbody>
+      </table>
+    </div>
+    <p class="empty" id="s-empty" hidden>이 기간에 보낸 문자가 없습니다.</p>
+    <div class="pager" id="s-pager"></div>
+  </section>
+</main>
+
+<!-- ── 예약 ── -->
+<main class="page" id="v-reserved" hidden>
+  <section class="card">
+    <div class="bar" style="justify-content:space-between"><h2 style="margin:0">예약해 둔 문자</h2><button class="btn quiet sm" type="button" id="r-load">새로 고침</button></div>
+    <p class="msg" id="r-msg" role="status"></p>
+    <div class="scroll">
+      <table class="grid" aria-label="예약 문자">
+        <thead><tr><th scope="col">나갈 때</th><th scope="col">보낸 사람</th><th scope="col">받는 사람</th><th scope="col">글</th><th scope="col"><span class="sr">할 일</span></th></tr></thead>
+        <tbody id="r-rows"></tbody>
+      </table>
+    </div>
+    <p class="empty" id="r-empty" hidden>예약해 둔 문자가 없습니다.</p>
+  </section>
+</main>
+
+<!-- 열쇠 -->
+<dialog class="modal narrow" id="d-key" aria-labelledby="d-key-t">
+  <form method="dialog" id="key-form">
+    <div class="modal-head"><h2 id="d-key-t" style="margin:0">문자 열쇠 넣기</h2></div>
+    <div class="modal-body" style="display:grid;gap:var(--s3)">
+      <p class="muted" style="margin:0">문자는 건당 요금이 나가서 열쇠를 아는 선생님만 보낼 수 있습니다. 한 번 넣으면 이 컴퓨터에 기억합니다.</p>
+      <div class="field"><label for="key-in">열쇠</label><input class="input" type="password" id="key-in" autocomplete="off" required></div>
+      <div class="field"><label for="who-in">보내는 선생님 이름</label><input class="input" id="who-in" maxlength="20" required></div>
+      <p class="msg" id="key-msg" role="alert"></p>
+    </div>
+    <div class="modal-foot"><a class="btn quiet" href="/">홈으로</a><button class="btn" type="submit">들어가기</button></div>
+  </form>
+</dialog>
+
+<!-- 명단에서 고르기 -->
+<dialog class="modal" id="d-pick" aria-labelledby="d-pick-t">
+  <div class="modal-head"><h2 id="d-pick-t" style="margin:0">명단에서 받는 사람 고르기</h2><button class="btn icon" type="button" aria-label="닫기" data-close><svg><use href="#i-x"/></svg></button></div>
+  <div class="modal-body">
+    <div class="bar" style="margin-bottom:var(--s3)">
+      <label class="sr" for="p-status">재원 상태</label><select class="select" id="p-status"><option value="재원">재원</option><option value="퇴원">퇴원</option></select>
+      <label class="sr" for="p-teacher">담당 선생님</label><select class="select" id="p-teacher"><option value="">선생님 모두</option></select>
+      <label class="sr" for="p-grade">학년</label><select class="select" id="p-grade"><option value="">학년 모두</option></select>
+      <input class="input grow" id="p-q" placeholder="이름, 학교, 학년, 선생님, 번호 무엇이든 (예: 중1 김)" aria-label="명단에서 찾기">
+    </div>
+    <p class="msg" id="p-msg" role="status"></p>
+    <div class="scroll">
+      <table class="grid" aria-label="학생 명단">
+        <thead><tr>
+          <th scope="col"><input type="checkbox" id="p-all" aria-label="보이는 학생 모두 고르기"></th>
+          <th scope="col"><button type="button" data-sort="name">이름 ↕</button></th>
+          <th scope="col"><button type="button" data-sort="school">학교 ↕</button></th>
+          <th scope="col"><button type="button" data-sort="grade">학년 ↕</button></th>
+          <th scope="col">담당</th><th scope="col">보호자 번호</th></tr></thead>
+        <tbody id="p-rows"></tbody>
+      </table>
+    </div>
+    <p class="empty" id="p-empty" hidden>찾는 학생이 없습니다.</p>
+  </div>
+  <div class="modal-foot"><button class="btn quiet" type="button" data-close>돌아가기</button><button class="btn" type="button" id="p-ok" disabled>넣기</button></div>
+</dialog>
+
+<!-- 미리 보기 -->
+<dialog class="modal" id="d-preview" aria-labelledby="d-pv-t">
+  <div class="modal-head"><h2 id="d-pv-t" style="margin:0">보내기 전에 미리 보기</h2><button class="btn icon" type="button" aria-label="닫기" data-close><svg><use href="#i-x"/></svg></button></div>
+  <div class="modal-body">
+    <p class="sum" id="pv-sum"></p>
+    <p class="note warn" id="pv-warn" hidden></p>
+    <div class="pv" id="pv-list" style="margin-top:var(--s3)"></div>
+  </div>
+  <div class="modal-foot"><button class="btn quiet" type="button" data-close>돌아가서 고치기</button><button class="btn" type="button" id="pv-send">보내기</button></div>
+</dialog>
+
+<!-- 확인 -->
+<dialog class="modal narrow" id="d-confirm" aria-labelledby="d-cf-t">
+  <div class="modal-head"><h2 id="d-cf-t" style="margin:0">확인</h2></div>
+  <div class="modal-body" id="cf-text"></div>
+  <div class="modal-foot"><button class="btn quiet" type="button" id="cf-no">돌아가기</button><button class="btn" type="button" id="cf-yes">네</button></div>
+</dialog>
+
+<script type="module">
+import { LIMIT, FIELDS, KIND_NAME, IMAGE, byteLen, kindOf, fmtPhone, splitPhones, isNight } from "/sms-rules.js";
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const icon = (name) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); const u = document.createElementNS("http://www.w3.org/2000/svg", "use"); u.setAttribute("href", "#i-" + name); s.append(u); return s; };
+const iconBtn = (name, label, fn) => { const b = el("button", "btn icon"); b.type = "button"; b.setAttribute("aria-label", label); b.append(icon(name)); b.addEventListener("click", fn); return b; };
+const say = (id, text, ok) => { $(id).textContent = text || ""; $(id).className = "msg" + (ok ? " ok" : ""); };
+const ERR = {
+  key: "열쇠가 맞지 않습니다.", not_configured: "문자 보내기가 아직 연결되지 않았습니다.", no_body: "보낼 글을 써 주세요.", no_recipients: "받는 사람을 한 명 이상 넣어 주세요.",
+  too_long: "글이 2000byte 를 넘습니다. 줄여 주세요.", bad_char: "문자로 보낼 수 없는 글자가 들어 있습니다.", past: "예약 시각이 지났습니다. 다시 골라 주세요.",
+  night_ad: "광고 문자는 밤 9시부터 아침 8시까지 보낼 수 없습니다.", no_optout: "광고 문자에 넣을 무료 수신거부 번호가 설정되지 않았습니다.",
+  daily_limit: "오늘 보낼 수 있는 건수를 넘습니다.", kakao_off: "카톡 알림톡이 아직 연결되지 않았습니다 (SOLAPI_PFID).", kakao_template: "이 알림톡 틀을 찾지 못했습니다. 틀을 다시 골라 주세요.", kakao_empty: "비어 있는 칸이 있어 알림톡을 보낼 수 없습니다. 직접 넣은 번호에는 학생 정보가 들어가지 않습니다.", test_only: "시험 중에는 정해 둔 번호로만 보낼 수 있습니다.", reserve_off: "예약 보내기는 아직 꺼 두었습니다.", send_failed: "솔라피가 문자를 받지 않았습니다.", bad_image: "JPG 사진(200KB 까지)만 붙일 수 있습니다.", duplicate: "방금 같은 문자를 이미 보냈습니다.", not_found: "이미 없어진 항목입니다.", too_late: "이미 나갔거나 나가는 중이라 취소할 수 없습니다.",
+};
+const why = (e) => e.text || ERR[e.code] || "처리하지 못했습니다. 잠시 뒤 다시 눌러 주세요.";
+
+// ── 서버 부르기 ──
+const store = { get key() { return localStorage.getItem("sms_key") || ""; }, set key(v) { localStorage.setItem("sms_key", v); }, get who() { return localStorage.getItem("sms_who") || ""; }, set who(v) { localStorage.setItem("sms_who", v); } };
+async function api(action, body) {
+  const r = await fetch("/api/sms", { method: "POST", headers: { "Content-Type": "application/json", "x-sms-key": store.key }, body: JSON.stringify(Object.assign({ action }, body)) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(data.error || data.code || "실패"); e.code = data.code; e.status = r.status; e.text = data.error; throw e; }
+  return data;
+}
+
+// ── 확인 창 (브라우저 기본 창 대신) ──
+function ask(text, yes) {
+  return new Promise((done) => {
+    $("cf-text").textContent = text; $("cf-yes").textContent = yes || "네";
+    const d = $("d-confirm"), end = (v) => { d.close(); $("cf-yes").onclick = $("cf-no").onclick = d.oncancel = null; done(v); };
+    $("cf-yes").onclick = () => end(true); $("cf-no").onclick = () => end(false); d.oncancel = () => done(false);
+    d.showModal(); $("cf-no").focus();
+  });
+}
+document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
+
+// ── 상태 ──
+let info = { optout: "", limit: 0, today: 0 };
+let students = [], templates = [];
+const picked = new Map();   // 학생 id → 학생
+let manual = [];            // 직접 넣은 번호(숫자만)
+let editId = "";            // 고치고 있는 저장한 글
+let requestKey = "";        // 보내기 한 번마다 새로 만든다 (두 번 눌러도 한 번만 나가게)
+let busy = false;
+let image = null;            // 붙인 사진 { id, name }
+let kTemplates = [], kLoaded = false;   // 카톡 알림톡 틀
+const kVals = {};                       // 틀 ID + 칸 이름 → 넣을 말
+const K_DEFAULT = { 학생이름: "[[이름]]", 이름: "[[이름]]", 학교: "[[학교]]", 학년: "[[학년]]", 선생님: "[[선생님]]", 날짜: "[[날짜]]", 태도: "[[태도]]", 과제: "[[과제]]", 지각: "[[출결]]", 단어테스트: "[[단어점수]]" };
+
+// ── 화면 바꾸기 ──
+const VIEWS = ["send", "sent", "reserved"];
+function show() {
+  const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "send";
+  VIEWS.forEach((x) => { $("v-" + x).hidden = x !== v; });
+  document.querySelectorAll("nav [data-view]").forEach((a) => { if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  if (v === "sent") loadSent(); if (v === "reserved") loadReserved();
+}
+window.addEventListener("hashchange", () => { if ($("off").hidden) show(); });
+
+// ── 시작: 열쇠 확인 ──
+function off(title, text) { VIEWS.forEach((x) => { $("v-" + x).hidden = true; }); $("off").hidden = false; $("off-title").textContent = title; $("off-msg").textContent = text; }
+function askKey(text) { $("key-in").value = ""; $("who-in").value = store.who; say("key-msg", text || ""); if (!$("d-key").open) $("d-key").showModal(); }
+$("d-key").addEventListener("cancel", (e) => e.preventDefault());
+$("key-form").addEventListener("submit", (e) => { e.preventDefault(); store.key = $("key-in").value.trim(); store.who = $("who-in").value.trim(); $("d-key").close(); start(); });
+$("off-key").addEventListener("click", () => askKey());
+async function start() {
+  if (!store.key || !store.who) return askKey();
+  try {
+    info = await api("status");
+    $("off").hidden = true;
+    $("sender").textContent = info.sender || "–"; paintToday();
+    const rv = document.querySelector('input[name="mode"][value="reserve"]'); rv.disabled = !info.reserve; rv.nextElementSibling.textContent = info.reserve ? "예약해서 보내기" : "예약해서 보내기 (아직 꺼 둠)";
+    const kr = document.querySelector('input[name="channel"][value="kakao"]'); kr.disabled = !info.kakao; kr.nextElementSibling.textContent = info.kakao ? "카톡 알림톡" : "카톡 알림톡 (연결 안 됨)";
+    $("test-note").hidden = !info.testOnly; $("test-note").textContent = info.testOnly ? "지금은 시험 중이라 정해 둔 번호(" + info.testOnly + ")로만 나갑니다. 다른 번호가 섞이면 보내지 않습니다." : "";
+    show(); loadTemplates();
+  } catch (e) {
+    if (e.status === 401) return askKey(ERR.key);
+    off(e.code === "not_configured" ? "문자 보내기가 아직 연결되지 않았습니다" : "문자 보내기를 열지 못했습니다", why(e));
+  }
+}
+function paintToday() { $("today").textContent = info.today || 0; $("limit").textContent = info.limit ? " (하루 " + info.limit + "건까지)" : ""; }
+
+// ── 글 쓰기 ──
+const body = $("body");
+function paintCount() {
+  const n = byteLen(body.value), kind = kindOf(body.value, !!image), over = n > LIMIT.LMS;
+  const box = $("body-count"); box.textContent = ""; box.className = "count" + (over ? " over" : "");
+  box.append(el("span", "pill" + (kind === "SMS" ? " plain" : ""), KIND_NAME[kind]), el("span", "", n + " / " + LIMIT[kind] + "byte"));
+  if (over) body.setAttribute("aria-invalid", "true"); else body.removeAttribute("aria-invalid");
+  paintButtons();
+}
+function insert(text) {
+  const s = body.selectionStart, e = body.selectionEnd;
+  body.setRangeText(text, s, e, "end"); body.focus(); requestKey = ""; paintCount();
+}
+[...new Set(FIELDS.map((f) => f.group))].forEach((g) => { const row = el("div", "tags"); row.append(el("span", "muted", g)); FIELDS.filter((f) => f.group === g).forEach((f) => { const b = el("button", "tag", f.key); b.type = "button"; b.addEventListener("click", () => insert("[[" + f.key + "]]")); row.append(b); }); $("tags").append(row); });
+// [[ 를 치면 고르는 목록
+const finder = $("finder");
+FIELDS.forEach((f) => { const li = el("li"), b = el("button", "", f.key); b.type = "button"; b.addEventListener("click", () => { finder.hidden = true; insert(f.key + "]]"); }); li.append(b); finder.append(li); });
+body.addEventListener("input", () => { requestKey = ""; finder.hidden = body.value.slice(0, body.selectionStart).slice(-2) !== "[["; paintCount(); });
+body.addEventListener("keydown", (e) => {
+  if (finder.hidden) return;
+  if (e.key === "Escape") { finder.hidden = true; e.preventDefault(); }
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); finder.querySelector("button").focus(); }
+});
+finder.addEventListener("keydown", (e) => {
+  const list = [...finder.querySelectorAll("button")], i = list.indexOf(document.activeElement);
+  if (e.key === "ArrowDown") { e.preventDefault(); list[(i + 1) % list.length].focus(); }
+  if (e.key === "ArrowUp") { e.preventDefault(); list[(i + list.length - 1) % list.length].focus(); }
+  if (e.key === "Escape") { finder.hidden = true; body.focus(); }
+});
+// 사진 붙이기
+// 문자에 붙는 사진은 JPG · 200KB · 1500×1440 까지라, 고른 사진을 그 안에 들어오게 줄입니다 (PNG 의 투명한 곳은 흰색).
+async function shrink(file) {
+  const bmp = await createImageBitmap(file);
+  if (file.type === "image/jpeg" && file.size <= IMAGE.maxBytes && bmp.width <= IMAGE.maxW && bmp.height <= IMAGE.maxH) return { blob: file, changed: false };
+  let scale = Math.min(1, IMAGE.maxW / bmp.width, IMAGE.maxH / bmp.height);
+  for (let round = 0; round < 12; round++) {
+    const w = Math.max(1, Math.round(bmp.width * scale)), h = Math.max(1, Math.round(bmp.height * scale));
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(bmp, 0, 0, w, h);
+    for (const q of [0.9, 0.8, 0.7, 0.6, 0.5]) {
+      const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", q));
+      if (blob && blob.size <= IMAGE.maxBytes) return { blob, changed: true, w, h };
+    }
+    scale *= 0.8;
+  }
+  throw new Error("too big");
+}
+async function attach(file) {
+  $("img-err").textContent = "";
+  if (!file) return;
+  if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) return ($("img-err").textContent = "PDF 는 문자에 붙일 수 없습니다 (사진 문자는 사진만 받습니다). 화면을 캡처한 사진으로 붙여 주세요.");
+  if (!/^image\//.test(file.type)) return ($("img-err").textContent = "사진 파일만 붙일 수 있습니다.");
+  if (file.size > IMAGE.maxOriginal) return ($("img-err").textContent = "사진이 너무 큽니다 (30MB 까지).");
+  $("drop-text").textContent = "문자에 맞게 줄여서 올리는 중…";
+  try {
+    const small = await shrink(file);
+    const data = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1]); fr.onerror = no; fr.readAsDataURL(small.blob); });
+    const out = await api("image", { name: file.name.replace(/\.[^.]+$/, "") + ".jpg", type: "image/jpeg", data });
+    image = { id: out.imageId, name: file.name }; $("img-on").hidden = false; $("drop").hidden = true;
+    $("img-name").textContent = "붙인 사진: " + file.name + (small.changed ? " (" + small.w + "×" + small.h + ", " + Math.round(small.blob.size / 1024) + "KB 로 줄임)" : "");
+  } catch (e) { $("img-err").textContent = e.code || e.status ? why(e) : "이 사진은 열 수 없습니다. JPG 나 PNG 로 바꿔서 다시 붙여 주세요."; }
+  $("drop-text").textContent = "사진 한 장을 눌러서 고르거나 여기에 끌어다 놓으세요 (JPG · PNG 등, 큰 사진은 문자에 맞게 자동으로 줄입니다)"; $("file").value = ""; requestKey = ""; paintCount();
+}
+$("file").addEventListener("change", () => attach($("file").files[0]));
+["dragover", "dragleave", "drop"].forEach((t) => $("drop").addEventListener(t, (e) => { e.preventDefault(); $("drop").classList.toggle("over", t === "dragover"); if (t === "drop") attach(e.dataTransfer.files[0]); }));
+$("img-off").addEventListener("click", () => { image = null; $("img-on").hidden = true; $("drop").hidden = false; requestKey = ""; paintCount(); });
+$("is-ad").addEventListener("change", () => { $("ad-note").hidden = !$("is-ad").checked; requestKey = ""; });
+const mode = () => document.querySelector('input[name="mode"]:checked').value;
+
+// ── 카톡 알림톡 ──
+function channel() { return document.querySelector('input[name="channel"]:checked').value; }
+function kCur() { return kTemplates.find((t) => t.id === $("k-tpl").value) || null; }
+function kVal(t, name) { const k = t.id + "\n" + name; return k in kVals ? kVals[k] : K_DEFAULT[name] || ""; }
+function kVars() { const t = kCur(), o = {}; if (t) t.variables.forEach((n) => { o[n] = kVal(t, n); }); return o; }
+function paintKakao() {
+  const t = kCur(), box = $("k-vars"); box.textContent = "";
+  $("k-content").hidden = !(t && t.content); $("k-content").textContent = t ? t.content : "";
+  if (t) t.variables.forEach((name, i) => {
+    const row = el("div", "field"), lab = el("label", "", "#{" + name + "}"), inp = el("input", "input");
+    inp.id = "k-var-" + i; lab.htmlFor = inp.id; inp.value = kVal(t, name); inp.placeholder = "이 칸에 들어갈 말";
+    inp.addEventListener("input", () => { kVals[t.id + "\n" + name] = inp.value; requestKey = ""; paintButtons(); });
+    row.append(lab, inp); box.append(row);
+  });
+  paintButtons();
+}
+async function loadKakao() {
+  $("k-err").textContent = "";
+  try {
+    kTemplates = (await api("kakao-templates")).templates; kLoaded = true;
+    const s = $("k-tpl"); s.textContent = "";
+    kTemplates.forEach((t) => { const o = el("option", "", t.name + (t.status && !/approved/i.test(t.status) ? " · " + t.status : "")); o.value = t.id; s.append(o); });
+    if (!kTemplates.length) $("k-err").textContent = "쓸 수 있는 알림톡 틀이 없습니다. 솔라피에서 틀을 등록하고 검수를 받아 주세요.";
+  } catch (e) { $("k-err").textContent = why(e); }
+  paintKakao();
+}
+function paintChannel() {
+  const k = channel() === "kakao";
+  $("kakao-only").hidden = !k; $("sms-a").hidden = $("sms-b").hidden = k;
+  requestKey = ""; if (k && !kLoaded) loadKakao(); else paintButtons();
+}
+document.querySelectorAll('input[name="channel"]').forEach((r) => r.addEventListener("change", paintChannel));
+$("k-tpl").addEventListener("change", () => { requestKey = ""; paintKakao(); });
+$("k-fallback").addEventListener("change", () => { requestKey = ""; });
+const pad = (n) => String(n).padStart(2, "0");
+const localStamp = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
+document.querySelectorAll('input[name="mode"]').forEach((r) => r.addEventListener("change", () => {
+  const on = mode() === "reserve"; $("when").hidden = !on; requestKey = "";
+  if (on) { const d = new Date(Date.now() + 10 * 60000); $("at").min = localStamp(new Date()); if (!$("at").value) $("at").value = localStamp(d); }
+  $("send-open").textContent = on ? "예약하기" : "보내기";
+}));
+$("at").addEventListener("change", () => { requestKey = ""; });
+
+// ── 받는 사람 ──
+function paintRecipients() {
+  const ul = $("rcpts"); ul.textContent = "";
+  for (const s of picked.values()) {
+    const li = el("li"); li.append(el("span", "", s.name + " · 보호자 (" + fmtPhone(s.phone) + ")"), iconBtn("x", s.name + " 빼기", () => { picked.delete(s.id); changed(); })); ul.append(li);
+  }
+  manual.forEach((p) => { const li = el("li"); li.append(el("span", "", "직접 넣음 (" + fmtPhone(p) + ")"), iconBtn("x", fmtPhone(p) + " 빼기", () => { manual = manual.filter((x) => x !== p); changed(); })); ul.append(li); });
+  const n = picked.size + manual.length;
+  $("rc-count").textContent = n + "명"; $("rc-empty").hidden = n > 0; $("rc-clear").hidden = n === 0;
+}
+function changed() { requestKey = ""; paintRecipients(); paintButtons(); }
+function paintButtons() {
+  const t = kCur(), people = picked.size + manual.length > 0;
+  const ready = channel() === "kakao" ? !!t && t.variables.every((n) => kVal(t, n).trim() !== "") && people && !busy
+    : body.value.trim() !== "" && people && byteLen(body.value) <= LIMIT.LMS && !busy;
+  $("preview-open").disabled = $("send-open").disabled = !ready;
+}
+function addManual() {
+  const { ok, bad } = splitPhones($("manual").value);
+  if (bad.length) { $("manual-err").textContent = "휴대전화 번호가 아닌 것이 있습니다: " + bad.join(", "); $("manual").setAttribute("aria-invalid", "true"); }
+  else { $("manual-err").textContent = ""; $("manual").removeAttribute("aria-invalid"); $("manual").value = ""; }
+  ok.forEach((p) => { if (!manual.includes(p)) manual.push(p); });
+  if (ok.length) changed();
+}
+$("manual-add").addEventListener("click", addManual);
+$("manual").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addManual(); } });
+$("dedupe").addEventListener("change", () => { requestKey = ""; });
+$("rc-clear").addEventListener("click", () => { picked.clear(); manual = []; changed(); });
+
+// ── 명단에서 고르기 ──
+const pick = new Set(); let sortBy = "", sortDir = 1;
+const sel = (id) => $(id).value;
+function visible() {
+  const q = sel("p-q").trim().toLowerCase();
+  let list = students.filter((s) => (!sel("p-teacher") || s.teacher === sel("p-teacher")) && (!sel("p-grade") || s.grade === sel("p-grade")) &&
+    (!q || q.split(/\s+/).every((w) => [s.name, s.school, s.grade, s.teacher, s.code, s.phone, fmtPhone(s.phone)].join(" ").toLowerCase().includes(w))));
+  if (sortBy) list = list.slice().sort((a, b) => String(a[sortBy] || "").localeCompare(String(b[sortBy] || ""), "ko") * sortDir);
+  return list;
+}
+function paintPick() {
+  const list = visible(), tb = $("p-rows"); tb.textContent = "";
+  list.forEach((s) => {
+    const tr = el("tr"), c = el("input"); c.type = "checkbox"; c.disabled = !s.phone; c.checked = pick.has(s.id);
+    c.setAttribute("aria-label", s.name + (s.phone ? " 고르기" : " 번호 없음"));
+    c.addEventListener("change", () => { if (c.checked) pick.add(s.id); else pick.delete(s.id); paintPick(); });
+    if (c.checked) tr.setAttribute("aria-selected", "true");
+    const td = el("td"); td.append(c);
+    tr.append(td, el("td", "", s.name), el("td", "", s.school || ""), el("td", "", s.grade || ""), el("td", "", s.teacher || ""), el("td", s.phone ? "num" : "muted", s.phone ? fmtPhone(s.phone) : "번호 없음"));
+    tb.append(tr);
+  });
+  $("p-empty").hidden = list.length > 0;
+  const can = list.filter((s) => s.phone), on = can.filter((s) => pick.has(s.id)).length;
+  $("p-all").checked = can.length > 0 && on === can.length; $("p-all").indeterminate = on > 0 && on < can.length; $("p-all").disabled = can.length === 0;
+  $("p-ok").disabled = pick.size === 0; $("p-ok").textContent = pick.size ? pick.size + "명 넣기" : "넣기";
+  document.querySelectorAll("#d-pick th").forEach((th) => { const b = th.querySelector("[data-sort]"); if (b) th.setAttribute("aria-sort", b.dataset.sort === sortBy ? (sortDir > 0 ? "ascending" : "descending") : "none"); });
+}
+async function loadStudents() {
+  say("p-msg", "불러오는 중…", true); $("p-rows").textContent = ""; $("p-empty").hidden = true;
+  try {
+    students = (await api("students", { status: sel("p-status") })).students || [];
+    const fill = (id, key, first) => { const cur = sel(id), box = $(id); box.textContent = ""; box.append(new Option(first, "")); [...new Set(students.map((s) => s[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko")).forEach((v) => box.append(new Option(v, v))); box.value = [...box.options].some((o) => o.value === cur) ? cur : ""; };
+    fill("p-teacher", "teacher", "선생님 모두"); fill("p-grade", "grade", "학년 모두");
+    say("p-msg", ""); paintPick();
+  } catch (e) { say("p-msg", why(e)); }
+}
+$("pick-open").addEventListener("click", () => { pick.clear(); picked.forEach((s) => pick.add(s.id)); $("d-pick").showModal(); loadStudents(); });
+$("p-status").addEventListener("change", loadStudents);
+["p-teacher", "p-grade"].forEach((id) => $(id).addEventListener("change", paintPick));
+$("p-q").addEventListener("input", paintPick);
+$("p-all").addEventListener("change", () => { visible().filter((s) => s.phone).forEach((s) => { if ($("p-all").checked) pick.add(s.id); else pick.delete(s.id); }); paintPick(); });
+document.querySelectorAll("#d-pick [data-sort]").forEach((b) => b.addEventListener("click", () => { if (sortBy === b.dataset.sort) sortDir = -sortDir; else { sortBy = b.dataset.sort; sortDir = 1; } paintPick(); }));
+$("p-ok").addEventListener("click", () => {
+  students.forEach((s) => { if (pick.has(s.id)) picked.set(s.id, s); else if (picked.has(s.id)) picked.delete(s.id); });
+  $("d-pick").close(); changed();
+});
+
+// ── 저장한 글 ──
+async function loadTemplates() {
+  try { templates = (await api("templates")).templates || []; paintTemplates(); } catch (e) { say("msg", why(e)); }
+}
+function closeMenus(except) { document.querySelectorAll(".tpl .menu-list").forEach((m) => { if (m !== except) { m.hidden = true; m.previousElementSibling.setAttribute("aria-expanded", "false"); } }); }
+document.addEventListener("click", (e) => { if (!e.target.closest(".menu")) closeMenus(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenus(); });
+function paintTemplates() {
+  const q = $("tpl-q").value.trim().toLowerCase(), box = $("tpls"); box.textContent = "";
+  const list = templates.filter((t) => !q || (t.title + " " + t.body).toLowerCase().includes(q));
+  list.forEach((t) => {
+    const card = el("article", "tpl"), head = el("div", "tpl-head");
+    const star = iconBtn("star", t.title + (t.starred ? " 즐겨찾기 풀기" : " 즐겨찾기"), async () => { try { await api("template-star", { id: t.id, starred: !t.starred }); await loadTemplates(); } catch (e) { say("msg", why(e)); } });
+    star.classList.add("star"); star.setAttribute("aria-pressed", String(!!t.starred));
+    const menu = el("div", "menu"), list2 = el("ul", "menu-list"); list2.hidden = true;
+    const more = iconBtn("more", t.title + " 더 보기", (e) => { e.stopPropagation(); const open = list2.hidden; closeMenus(list2); list2.hidden = !open; more.setAttribute("aria-expanded", String(open)); if (open) list2.querySelector("button").focus(); });
+    more.setAttribute("aria-haspopup", "true"); more.setAttribute("aria-expanded", "false");
+    const item = (text, cls, fn) => { const li = el("li"), b = el("button", cls, text); b.type = "button"; b.addEventListener("click", () => { closeMenus(); fn(); }); li.append(b); return li; };
+    list2.append(item("고치기", "", () => { editId = t.id; body.value = t.body; $("tpl-title").value = t.title; $("editing").hidden = false; $("editing-name").textContent = "「" + t.title + "」을 고치는 중입니다."; $("tpl-save").textContent = "고친 것 저장"; requestKey = ""; paintCount(); body.focus(); }),
+      item("지우기", "no", async () => { if (!(await ask("「" + t.title + "」을 지웁니다. 되돌릴 수 없습니다.", "지우기"))) return; try { await api("template-delete", { id: t.id }); if (editId === t.id) stopEdit(); await loadTemplates(); } catch (e) { say("msg", why(e)); } }));
+    menu.append(more, list2);
+    const title = el("span", "tpl-title", t.title); title.title = t.title;
+    head.append(star, title, menu);
+    const text = el("div", "tpl-body", t.body); text.setAttribute("role", "button"); text.tabIndex = 0; text.setAttribute("aria-label", t.title + " 불러오기");
+    const use = async () => { if (body.value.trim() && body.value !== t.body && !(await ask("쓰던 글을 지우고 「" + t.title + "」을 불러옵니다.", "불러오기"))) return; stopEdit(); body.value = t.body; requestKey = ""; paintCount(); body.focus(); };
+    text.addEventListener("click", use); text.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); use(); } });
+    const n = byteLen(t.body), kind = kindOf(t.body), count = el("div", "count"); count.append(el("span", "", n + " / " + LIMIT[kind] + " · " + KIND_NAME[kind]));
+    card.append(head, text, count); box.append(card);
+  });
+  $("tpl-empty").hidden = list.length > 0;
+  $("tpl-empty").textContent = templates.length ? "찾는 글이 없습니다." : "저장한 글이 없습니다. 글을 쓰고 제목을 붙여 저장해 보세요.";
+}
+$("tpl-q").addEventListener("input", paintTemplates);
+function stopEdit() { editId = ""; $("editing").hidden = true; $("tpl-save").textContent = "저장"; $("tpl-title").value = ""; }
+$("edit-stop").addEventListener("click", stopEdit);
+$("tpl-save").addEventListener("click", async () => {
+  const title = $("tpl-title").value.trim();
+  if (!title) { say("msg", "저장할 글의 제목을 적어 주세요."); return $("tpl-title").focus(); }
+  if (!body.value.trim()) { say("msg", ERR.no_body); return body.focus(); }
+  try { await api("template-save", { id: editId || undefined, title, body: body.value }); say("msg", "「" + title + "」을 저장했습니다.", true); stopEdit(); await loadTemplates(); } catch (e) { say("msg", why(e)); }
+});
+
+// ── 미리 보기와 보내기 ──
+const payload = () => {
+  const p = { body: body.value, isAd: $("is-ad").checked, studentIds: [...picked.keys()], phones: manual, dedupe: $("dedupe").checked,
+    imageId: image ? image.id : null, mode: mode(), at: mode() === "reserve" && $("at").value ? new Date($("at").value).toISOString() : null, sentBy: store.who };
+  if (channel() === "kakao") Object.assign(p, { channel: "kakao", templateId: $("k-tpl").value, vars: kVars(), disableSms: !$("k-fallback").checked, body: "", isAd: false, imageId: null });
+  return p;
+};
+const whenText = (iso) => { const d = new Date(iso); return (d.getMonth() + 1) + "월 " + d.getDate() + "일 " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+function checkLocal(p) {
+  if (p.mode === "reserve") { if (!p.at) return "예약 시각을 골라 주세요."; if (new Date(p.at) <= new Date()) return ERR.past; }
+  if (p.isAd && isNight(p.at || new Date())) return ERR.night_ad;
+  return "";
+}
+async function openPreview() {
+  const p = payload(), bad = checkLocal(p);
+  if (bad) return say("msg", bad);
+  say("msg", "미리 보기를 만드는 중…", true);
+  try {
+    const out = await api("preview", p); say("msg", "");
+    const c = out.counts, parts = [];
+    if (c.SMS) parts.push("단문 " + c.SMS + "건"); if (c.LMS) parts.push("장문 " + c.LMS + "건"); if (c.MMS) parts.push("사진 " + c.MMS + "건"); if (c.ATA) parts.push("알림톡 " + c.ATA + "건");
+    $("pv-sum").textContent = "모두 " + c.total + "건 (" + parts.join(", ") + ")" + (out.dropped ? " · 같은 번호 " + out.dropped + "건은 뺐습니다" : "") + (p.mode === "reserve" ? " · " + whenText(p.at) + "에 나갑니다" : " · 지금 나갑니다");
+    const warns = [...new Set(out.items.flatMap((i) => i.warn || []))];
+    $("pv-warn").hidden = warns.length === 0; $("pv-warn").textContent = warns.join(" ");
+    const box = $("pv-list"); box.textContent = "";
+    out.items.forEach((i) => {
+      const card = el("article", "tpl"), head = el("div", "tpl-head"); head.append(el("span", "tpl-title", i.label + " (" + fmtPhone(i.phone) + ")"));
+      const text = el("div", "tpl-body", i.text); text.tabIndex = 0;
+      const count = el("div", "count"); count.append(el("span", "", i.bytes + " / " + LIMIT[i.kind] + " · " + KIND_NAME[i.kind]));
+      card.append(head, text); if (i.warn && i.warn.length) card.append(el("p", "warnline", i.warn.join(" "))); card.append(count); box.append(card);
+    });
+    $("pv-send").textContent = p.mode === "reserve" ? "예약하기" : "보내기"; $("pv-send").dataset.total = c.total; $("pv-send").disabled = c.total === 0;
+    if (!$("d-preview").open) $("d-preview").showModal();
+    return out;
+  } catch (e) { say("msg", why(e)); return null; }
+}
+async function send(total) {
+  const p = payload(), bad = checkLocal(p);
+  if (bad) return say("msg", bad);
+  const text = p.mode === "reserve" ? total + "건을 " + whenText(p.at) + "에 나가도록 예약합니다." : total + "건을 지금 보냅니다. 보낸 뒤에는 되돌릴 수 없습니다.";
+  if (!(await ask(text, p.mode === "reserve" ? "예약하기" : "보내기"))) return;
+  if (busy) return; busy = true; paintButtons(); $("send-open").setAttribute("aria-busy", "true");
+  if (!requestKey) requestKey = crypto.randomUUID();
+  try {
+    const out = await api("send", Object.assign(p, { requestKey }));
+    if ($("d-preview").open) $("d-preview").close();
+    if (out.note) say("msg", out.note);
+    else say("msg", p.mode === "reserve" ? out.total + "건을 예약했습니다. 「예약」에서 볼 수 있습니다." : out.total + "건을 보냈습니다." + (out.failed ? " 그중 " + out.failed + "건은 솔라피가 받지 않았습니다." : "") + " 결과는 「보낸 내역」에서 볼 수 있습니다.", !out.failed);
+    info.today = (info.today || 0) + (p.mode === "reserve" ? 0 : out.total); paintToday();
+    picked.clear(); manual = []; requestKey = ""; paintRecipients();
+  } catch (e) { if ($("d-preview").open) $("d-preview").close(); say("msg", why(e)); }
+  busy = false; $("send-open").removeAttribute("aria-busy"); paintButtons();
+}
+$("preview-open").addEventListener("click", openPreview);
+$("send-open").addEventListener("click", async () => { const out = await openPreview(); if (out) $("pv-send").focus(); });
+$("pv-send").addEventListener("click", () => send(Number($("pv-send").dataset.total)));
+
+// ── 보낸 내역 ──
+const STATUS = { sent: ["ok", "보냄"], failed: ["no", "실패"], pending: ["wait", "기다리는 중"], scheduled: ["wait", "예약"], cancelled: ["plain", "취소"] };
+const day = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const stamp = (iso) => { if (!iso) return ""; const d = new Date(iso); return day(d).slice(5).replace("-", "/") + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+let sentRows = [], sentPage = 1; const PER = 20;
+$("s-to").value = day(new Date()); $("s-from").value = day(new Date(Date.now() - 6 * 86400000));
+async function loadSent() {
+  say("s-msg", "불러오는 중…", true); $("s-empty").hidden = true;
+  try { sentRows = (await api("sent", { from: $("s-from").value, to: $("s-to").value, q: $("s-q").value.trim() })).rows || []; sentPage = 1; say("s-msg", ""); paintSent(); }
+  catch (e) { sentRows = []; paintSent(); $("s-empty").hidden = true; say("s-msg", why(e)); }
+}
+function paintSent() {
+  const tb = $("s-rows"); tb.textContent = "";
+  const pages = Math.max(1, Math.ceil(sentRows.length / PER)); sentPage = Math.min(sentPage, pages);
+  sentRows.slice((sentPage - 1) * PER, sentPage * PER).forEach((r) => {
+    const tr = el("tr"), st = STATUS[r.status] || ["plain", r.status], text = el("td", "clip", r.text); text.title = r.text;
+    const res = el("td"); res.append(el("span", "pill " + st[0], st[1])); if (r.reason) res.append(el("span", "muted", " " + r.reason));
+    tr.append(el("td", "num", stamp(r.at)), el("td", "", r.by || ""), el("td", "", r.label + " (" + fmtPhone(r.phone) + ")"), text, el("td", "", KIND_NAME[r.kind] || r.kind), res); tb.append(tr);
+  });
+  $("s-empty").hidden = sentRows.length > 0;
+  const pg = $("s-pager"); pg.textContent = "";
+  if (pages > 1) for (let i = 1; i <= pages; i++) { const b = el("button", "btn quiet sm", String(i)); b.type = "button"; if (i === sentPage) b.setAttribute("aria-current", "page"); b.setAttribute("aria-label", i + "쪽"); b.addEventListener("click", () => { sentPage = i; paintSent(); }); pg.append(b); }
+}
+$("s-load").addEventListener("click", loadSent);
+$("s-q").addEventListener("keydown", (e) => { if (e.key === "Enter") loadSent(); });
+$("s-refresh").addEventListener("click", async () => { say("s-msg", "결과를 받아 오는 중…", true); try { const out = await api("refresh"); await loadSent(); say("s-msg", out.updated ? out.updated + "건의 결과가 바뀌었습니다." : "새로 바뀐 결과가 없습니다.", true); } catch (e) { say("s-msg", why(e)); } });
+$("s-csv").addEventListener("click", () => {
+  if (!sentRows.length) return say("s-msg", "받을 내역이 없습니다.");
+  const q = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+  const lines = [["보낸 때", "보낸 사람", "받는 사람", "번호", "글", "종류", "결과", "까닭"].map(q).join(",")].concat(sentRows.map((r) => [stamp(r.at), r.by, r.label, fmtPhone(r.phone), r.text, KIND_NAME[r.kind] || r.kind, (STATUS[r.status] || ["", r.status])[1], r.reason].map(q).join(",")));
+  const a = el("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv" })); a.download = "문자내역_" + $("s-from").value + "_" + $("s-to").value + ".csv"; a.click(); URL.revokeObjectURL(a.href);
+});
+
+// ── 예약 ──
+async function loadReserved() {
+  say("r-msg", "불러오는 중…", true); $("r-empty").hidden = true; const tb = $("r-rows"); tb.textContent = "";
+  try {
+    const rows = (await api("reserved")).rows || []; say("r-msg", "");
+    rows.forEach((r) => {
+      const tr = el("tr"), text = el("td", "clip", r.body), acts = el("td"), bar = el("div", "bar"); text.title = r.body;
+      const act = (label, cls, action, question, yes, done) => { const b = el("button", "btn sm " + cls, label); b.type = "button"; b.addEventListener("click", async () => { if (!(await ask(question, yes))) return; b.setAttribute("aria-busy", "true"); b.disabled = true; try { await api(action, { id: r.id }); await loadReserved(); say("r-msg", done, true); } catch (e) { await loadReserved(); say("r-msg", why(e)); } }); return b; };
+      bar.append(act("지금 보내기", "ghost", "send-now", r.total + "건을 예약 시각을 기다리지 않고 지금 보냅니다.", "보내기", "보냈습니다."), act("예약 취소", "danger", "cancel", stamp(r.at) + "에 나갈 " + r.total + "건의 예약을 취소합니다.", "취소하기", "예약을 취소했습니다."));
+      acts.append(bar);
+      tr.append(el("td", "num", stamp(r.at)), el("td", "", r.by || ""), el("td", "", r.first + (r.total > 1 ? " 외 " + (r.total - 1) + "명" : "")), text, acts); tb.append(tr);
+    });
+    $("r-empty").hidden = rows.length > 0;
+  } catch (e) { say("r-msg", why(e)); }
+}
+$("r-load").addEventListener("click", loadReserved);
+
+paintCount(); paintRecipients(); start();
+</script>
+</body>
+</html>
