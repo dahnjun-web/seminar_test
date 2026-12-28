@@ -84,3 +84,20 @@ export function shiftDate(date, days) {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
+
+// 그날 수업 시각 「15:20」. 그날 수업이 없으면(화·주말 · 다른 날 승인할 때) 평소 제일 이른 시각
+const timesOf = (schedule) => Object.values(schedule || {}).map((v) => String(v || "").trim()).filter((v) => /^\d{1,2}:\d{2}$/.test(v)).map((v) => v.padStart(5, "0")).sort();
+export function classTime(schedule, date) {
+  const day = "일월화수목금토"[new Date(`${date}T00:00:00Z`).getUTCDay()];
+  return timesOf({ x: (schedule || {})[day] })[0] || timesOf(schedule)[0] || "";
+}
+
+// 반 순서: 수업이 이른 반부터. 반의 시각은 그 반에서 **가장 많은** 시각입니다 (한 명만 먼저 와도 반 시각은 그대로)
+//   times: [{ homework_class, time }] → [{ name, time }]
+export function classOrder(times) {
+  return CLASSES.map((name, i) => {
+    const n = {};
+    for (const t of times) if (t.homework_class === name && t.time) n[t.time] = (n[t.time] || 0) + 1;
+    return { name, i, time: Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b))[0] || "" };
+  }).sort((a, b) => (a.time || "99").localeCompare(b.time || "99") || a.i - b.i).map(({ name, time }) => ({ name, time }));
+}

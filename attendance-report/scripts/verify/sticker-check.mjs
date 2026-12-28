@@ -16,6 +16,10 @@ check("해가 바뀔 때", H.parseMessage("1/2 문법\n1. 풀기", "2026-12-31")
 check("활동 이름만 있어도 클래스카드", H.taskGroup("Grammar 2 4과 단어 암기, 리콜, 테스트 200%") === "classcard" && H.taskGroup("보카 쓰기 5번") === "homework");
 check("단어시험 2개까지", H.dayStatus([], { voca_score: "18/20" }, []).vocab.state === "ready" && H.dayStatus([], { voca_score: "17/20" }, []).vocab.state === "miss" && H.dayStatus([], { voca_score: "18" }, []).vocab.state === "none");
 
+const od = H.classOrder([{ homework_class: "Dream", time: "16:00" }, { homework_class: "Bridge", time: "14:45" }, { homework_class: "Bridge", time: "15:20" }, { homework_class: "Bridge", time: "15:20" }]);
+check("수업이 이른 반부터 · 반 시각은 가장 많은 시각", od.map((c) => c.name + c.time).join() === "Bridge15:20,Dream16:00", od);
+check("수업 없는 날은 평소 시각", H.classTime({ 월: "15:20", 화: "" }, "2026-12-29") === "15:20" && H.classTime({ 월: "15:20", 화: "9:00" }, "2026-12-29") === "09:00");
+
 // ── 서버 ──
 const srv = await start(4377), day = kstNow().date, md = Number(day.slice(5, 7)) + "/" + Number(day.slice(8));
 const post = async (path, body, headers = {}) => { const r = await fetch("http://localhost:4377" + path, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) }); return { code: r.status, body: await r.json() }; };

@@ -14,7 +14,7 @@ import { select, upsert, patch, remove, dbConfigured, DbInputError } from "../li
 import { kstNow } from "../lib/time.js";
 import { byRoster } from "../lib/roster.js";
 import { sameKey } from "../lib/key.js";
-import { KINDS, CLASSES, dayStatus, taskGroup, shiftDate, isDate } from "../lib/homework.js";
+import { KINDS, CLASSES, dayStatus, taskGroup, shiftDate, isDate, classTime, classOrder } from "../lib/homework.js";
 
 const WINDOW = 14;   // 며칠 전 것까지 승인 대기로 보여줄지
 const isId = (v) => /^[0-9a-zA-Z-]{1,64}$/.test(String(v || ""));
@@ -36,7 +36,11 @@ export default async function handler(req, res) {
         select("daily_records", `date=gte.${from}&date=lte.${to}`),
         select("stickers", "order=date.desc"),
       ]);
-      const roster = byRoster(students), kids = roster.filter((s) => CLASSES.includes(s.homework_class));
+      const roster = byRoster(students);
+      // 수업이 이른 반부터 → 반 안에서는 일찍 오는 학생부터, 같은 시각이면 명단 순서
+      const timed = roster.filter((s) => CLASSES.includes(s.homework_class)).map((s, n) => ({ ...s, n, time: classTime(s.schedule, date) }));
+      const classes = classOrder(timed), at = (s) => classes.findIndex((c) => c.name === s.homework_class);
+      const kids = timed.sort((x, y) => at(x) - at(y) || (x.time || "99").localeCompare(y.time || "99") || x.n - y.n);
       const pending = [];
       const rows = kids.map((s) => {
         const mine = stickers.filter((x) => x.student_id === s.id);
@@ -47,9 +51,9 @@ export default async function handler(req, res) {
           for (const kind of KINDS) if (st[kind].state === "ready") pending.push({ student_id: s.id, name: s.name, homework_class: s.homework_class, date: d, kind, score: st[kind].score || "",
             titles: T.filter((t) => t.date === d && t.kind === "집" && taskGroup(t.title) === kind).map((t) => t.title) });
         }
-        return { student_id: s.id, name: s.name, homework_class: s.homework_class, sticker_start: s.sticker_start || 0, total: (s.sticker_start || 0) + mine.length, day: statusOn(date) };
+        return { student_id: s.id, name: s.name, homework_class: s.homework_class, time: s.time, sticker_start: s.sticker_start || 0, total: (s.sticker_start || 0) + mine.length, day: statusOn(date) };
       });
-      return res.status(200).json({ date, today, classes: CLASSES, rows, pending, canSync: Boolean(process.env.GH_DISPATCH_TOKEN),
+      return res.status(200).json({ date, today, classes, rows, pending, canSync: Boolean(process.env.GH_DISPATCH_TOKEN),
         others: roster.filter((s) => !CLASSES.includes(s.homework_class)).map((s) => ({ student_id: s.id, name: s.name, grade: s.grade || "" })) });
     }
 
