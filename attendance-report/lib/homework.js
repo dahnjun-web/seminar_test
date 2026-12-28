@@ -101,3 +101,24 @@ export function classOrder(times) {
     return { name, i, time: Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b))[0] || "" };
   }).sort((a, b) => (a.time || "99").localeCompare(b.time || "99") || a.i - b.i).map(({ name, time }) => ({ name, time }));
 }
+
+// 선생님앱 학생 목록의 묶음 — 수업이 이른 묶음부터, 그 안에서 일찍 오는 학생부터.
+//   반 이름이 있는 학생(Dream · Bridge)은 반으로, 나머지는 앱에 반 이름이 없으므로 **수업 시각**으로 묶습니다.
+//   students 의 원래 순서(명단 순서)는 같은 시각 안에서 그대로 지킵니다.
+//   → [{ name, time, grades, students: [{ id, time }] }]   name 이 비면 시각으로 묶인 것
+export function classGroups(students, date) {
+  const timed = students.map((s) => ({ s, cls: CLASSES.includes(s.homework_class) ? s.homework_class : "", time: classTime(s.schedule, date) }));
+  const classAt = Object.fromEntries(classOrder(timed.map((t) => ({ homework_class: t.cls, time: t.time }))).map((c) => [c.name, c.time]));
+  const groups = new Map();
+  for (const t of timed) {
+    const time = t.cls ? classAt[t.cls] : t.time, key = t.cls || `@${time}`;
+    if (!groups.has(key)) groups.set(key, { name: t.cls, time, list: [] });
+    groups.get(key).list.push(t);
+  }
+  const late = (time) => time || "99";   // 시각이 없는 학생은 맨 아래
+  return [...groups.values()].sort((a, b) => late(a.time).localeCompare(late(b.time))).map((g) => ({
+    name: g.name, time: g.time,
+    grades: [...new Set(g.list.map((t) => t.s.grade).filter(Boolean))].sort((a, b) => "초중고".indexOf(a[0]) - "초중고".indexOf(b[0]) || a.localeCompare(b)),
+    students: g.list.sort((a, b) => late(a.time).localeCompare(late(b.time))).map((t) => ({ id: t.s.id, time: t.time })),
+  }));
+}

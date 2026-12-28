@@ -1,6 +1,6 @@
 // 초등반 숙제 쪽지 · 칭찬스티커 점검 — 진짜 PostgreSQL 위에서 (verify.sh 와 같은 tapp DB).
 //   실행: TESTDB=tapp node scripts/verify/sticker-check.mjs      전부 가짜 학생입니다.
-process.env.SMS_KEY = "k-teacher"; process.env.HW_SYNC_KEY = "k-sync"; delete process.env.GH_DISPATCH_TOKEN;
+process.env.SMS_KEY = "k-teacher"; delete process.env.GH_DISPATCH_TOKEN;
 const { start } = await import("./app-server.mjs");
 const { insert, select, patch, remove } = await import("../../lib/db.js");
 const H = await import("../../lib/homework.js");
@@ -20,11 +20,26 @@ const od = H.classOrder([{ homework_class: "Dream", time: "16:00" }, { homework_
 check("수업이 이른 반부터 · 반 시각은 가장 많은 시각", od.map((c) => c.name + c.time).join() === "Bridge15:20,Dream16:00", od);
 check("수업 없는 날은 평소 시각", H.classTime({ 월: "15:20", 화: "" }, "2026-12-29") === "15:20" && H.classTime({ 월: "15:20", 화: "9:00" }, "2026-12-29") === "09:00");
 
+const mk = (id, cls, time, grade) => ({ id, homework_class: cls, grade, schedule: { 월: time } });
+const gr = H.classGroups([mk(1, null, "17:15", "중1"), mk(2, "Bridge", "15:20", "초5"), mk(3, "Bridge", "15:20", "초4"), mk(4, "Bridge", "14:45", "초5"), mk(5, "Dream", "14:00", "초3"), mk(6, null, "", "고1"), mk(7, null, "17:15", "초6")], "2026-12-28");
+check("선생님앱 묶음: 이른 반부터 · 반 이름 없으면 시각으로 · 시간표 없으면 맨 뒤", gr.map((g) => `${g.name}${g.time}[${g.students.map((s) => s.id)}]${g.grades}`).join(" ") === "Dream14:00[5]초3 Bridge15:20[4,2,3]초4,초5 17:15[1,7]초6,중1 [6]고1", gr);
+
 // ── 서버 ──
 const srv = await start(4377), day = kstNow().date, md = Number(day.slice(5, 7)) + "/" + Number(day.slice(8));
 const post = async (path, body, headers = {}) => { const r = await fetch("http://localhost:4377" + path, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) }); return { code: r.status, body: await r.json() }; };
 const T = (action, body) => post("/api/stickers", { action, ...body }, { "x-sms-key": "k-teacher" });
-const sync = (classes) => post("/api/homework-sync", { classes }, { "x-sync-key": "k-sync" });
+// GitHub 증명서 흉내: 가짜 열쇠쌍으로 서명하고, 공개 열쇠 주소만 가로챕니다
+const { generateKeyPairSync, sign } = await import("node:crypto");
+const good = generateKeyPairSync("rsa", { modulusLength: 2048 }), evil = generateKeyPairSync("rsa", { modulusLength: 2048 }), realFetch = globalThis.fetch;
+globalThis.fetch = (u, o) => String(u).startsWith("https://token.actions.githubusercontent.com") ? Promise.resolve(Response.json({ keys: [{ ...good.publicKey.export({ format: "jwk" }), kid: "t" }] })) : realFetch(u, o);
+const jwt = (over = {}, key = good) => {
+  const enc = (v) => Buffer.from(JSON.stringify(v)).toString("base64url"), now = Math.floor(Date.now() / 1000), R = "dahnjun-web/classcard-auto";
+  const m = enc({ alg: "RS256", kid: "t" }) + "." + enc({ iss: "https://token.actions.githubusercontent.com", aud: "academy-homework-sync", exp: now + 300, nbf: now - 5, repository: R, ref: "refs/heads/main", job_workflow_ref: `${R}/.github/workflows/homework-sync.yml@refs/heads/main`, ...over });
+  return { authorization: `Bearer ${m}.${sign("RSA-SHA256", Buffer.from(m), key.privateKey).toString("base64url")}` };
+};
+const sync = (classes) => post("/api/homework-sync", { classes }, jwt());
+for (const [why, h] of [["다른 저장소", jwt({ repository: "x/y" })], ["다른 가지", jwt({ ref: "refs/heads/x" })], ["다른 작업", jwt({ job_workflow_ref: "x" })], ["지난 증명서", jwt({ exp: 1 })], ["다른 용도", jwt({ aud: "x" })], ["가짜 서명", jwt({}, evil)]])
+  check(`★ 숙제 창구 거절: ${why}`, (await post("/api/homework-sync", { classes: [] }, h)).code === 401);
 const kid = (n, phone) => ({ name: n, student_code: "stk" + n, pin: "7777", phone, status: "재원" });
 await remove("students", "pin=eq.7777"); await remove("homework_imports", "class_name=neq.x");
 const [a, b, twin] = await insert("students", [kid("가나", "010-0000-0001"), kid("다라", "01000000002"), kid("동명", "01000000003")]);

@@ -1,7 +1,7 @@
-// 클래스카드 쪽지 → 학생앱 「집에서 할 것」.  POST /api/homework-sync  + 머리 x-sync-key
+// 클래스카드 쪽지 → 학생앱 「집에서 할 것」.  POST /api/homework-sync  + 머리 authorization: Bearer <GitHub 증명서>
 //
 //   부르는 쪽: classcard-auto 저장소의 homework_sync.py (GitHub Actions)
-//   환경변수: HW_SYNC_KEY — 양쪽에 같은 값. 없으면 이 창구는 닫혀 있습니다.
+//   열쇠: 따로 없습니다. classcard-auto 의 main 에서 도는 homework-sync.yml 만 통과합니다 (lib/key.js).
 //   받는 것: { classes:[{ name, students:[{name, phones}], messages:[{date, text}] }] }
 //
 //   · 같은 쪽지는 한 번만 넣습니다 (homework_imports). 선생님이 지운 과제가 되살아나지 않습니다.
@@ -9,14 +9,16 @@
 
 import { select, insert, patch, upsert, dbConfigured, DbInputError } from "../lib/db.js";
 import { CLASSES, parseMessage, messageKey, isDate } from "../lib/homework.js";
-import { sameKey } from "../lib/key.js";
+import { fromGithubWorkflow } from "../lib/key.js";
 
+const SENDER = { audience: "academy-homework-sync", repository: "dahnjun-web/classcard-auto", workflow: "homework-sync.yml" };
 const norm = (v) => String(v || "").replace(/\s+/g, "");
 const digits = (v) => String(v || "").replace(/\D/g, "").replace(/^82/, "0");
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST 로 보내주세요." });
-  if (!sameKey(process.env.HW_SYNC_KEY, req.headers?.["x-sync-key"])) return res.status(401).json({ error: "열쇠가 맞지 않아요." });
+  const token = String(req.headers?.authorization || "").replace(/^Bearer /, "");
+  if (!(await fromGithubWorkflow(token, SENDER))) return res.status(401).json({ error: "열쇠가 맞지 않아요." });
   if (!dbConfigured()) return res.status(500).json({ error: "DB 환경변수가 없어요." });
   try {
     const all = await select("students", "status=eq.재원");

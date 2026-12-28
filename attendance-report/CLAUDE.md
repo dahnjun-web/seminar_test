@@ -36,7 +36,8 @@
   클래스카드 쪽지를 `classcard-auto` 저장소의 `homework_sync.py` 가 읽어 `api/homework-sync.js` 로 보내면, 번호별로 나눠 학생앱 「집에서 할 것」에 넣습니다.
   스티커는 하루에 숙제 · 클래스카드 · 단어시험(2개 이하 틀림, `daily_records.voca_score` 를 「18/20」처럼 적어야 셈) 각 1장. **선생님이 승인해야** 붙습니다 — 자동 승인으로 바꾸지 말 것.
   반은 `students.homework_class`, 종이 통장 장수는 `students.sticker_start`, 표는 `stickers`·`homework_imports` (`sql/migrate_stickers.sql`).
-  환경변수: `SMS_KEY`(승인 화면 열쇠, 문자 보내기와 같음) · `HW_SYNC_KEY`(쪽지 받는 창구, GitHub 비밀값과 같은 값) · `GH_DISPATCH_TOKEN`(선택, 「지금 불러오기」 버튼).
+  환경변수: `SMS_KEY`(승인 화면 열쇠, 문자 보내기와 같음) · `GH_DISPATCH_TOKEN`(선택, 「지금 불러오기」 버튼). 쪽지 받는 창구는 비밀값 없이 GitHub 증명서로 확인합니다(`lib/key.js`).
+  선생님앱(`teacher.html`)의 학생 목록은 반별 · 수업 시각순입니다. 묶는 규칙은 `lib/homework.js` 의 `classGroups()`.
   점검: `TESTDB=tapp node scripts/verify/sticker-check.mjs`
 
 ## 건드리면 안 되는 것 (★)
