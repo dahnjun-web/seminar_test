@@ -47,6 +47,16 @@
     .grp > h3 .n { margin-left: auto; font-size: 12px; font-weight: 600; color: #999; }
     .grp.home .pbar > i { background: #e0922f; }
 
+    /* 칭찬스티커 통장 (초등 숙제 반) */
+    .bank { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+    .bank b { font-size: 30px; color: #c47a12; line-height: 1; } .bank span { font-size: 12.5px; color: #8a6a3a; }
+    .slots { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; margin-bottom: 12px; }
+    .slots i { aspect-ratio: 1; border: 1.5px dashed #e3d3b8; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 15px; }
+    .slots i.on { border: none; background: #ffe9b8; }
+    .rules { font-size: 12.5px; color: #666; line-height: 1.75; }
+    .day { font-size: 13.5px; font-weight: 700; color: #b1731f; margin: 4px 0 10px; }
+    .stk { font-size: 12px; font-weight: 600; color: #8a6a3a; margin: -2px 0 10px; }
+
     /* 진도 */
     .prog { display: flex; align-items: center; gap: 11px; padding: 11px 12px; background: #f8f9fb; border-radius: 10px; margin-bottom: 8px; }
     .prog .s { background: var(--green); color: #fff; font-size: 11px; font-weight: 600; border-radius: 6px; padding: 3px 8px; flex-shrink: 0; }
@@ -165,6 +175,11 @@
         <h2>📝 OMR 시험</h2>
         <div class="hint">시험지는 종이로 풀고, 답만 여기에 표시해서 내면 바로 채점돼요.</div>
         <div id="exams"></div>
+      </div>
+
+      <div class="card" id="stickerCard" style="display:none">
+        <h2>⭐ 칭찬스티커 통장</h2>
+        <div id="stickers"></div>
       </div>
 
       <div class="card">
@@ -408,7 +423,8 @@
     loadExams();
     var d = await api('home');
     me = d.me;
-    renderTasks(d.tasks);
+    renderStickers(d.stickers);
+    renderTasks(d.tasks, d.stickers);
     renderProgress(d.progress);
     renderRecent(d.recent);
     renderReports(d.reports);
@@ -427,7 +443,7 @@
   // 한 묶음 (집 또는 학원) — 진행률을 **묶음마다 따로** 셉니다.
   //   합쳐서 세면, 집에서 아무리 다 해도 학원과제가 남아 100% 가 안 됩니다.
   //   아이 입장에선 "다 했는데 왜 67%" 가 되어서 체크할 맛이 안 나요.
-  function groupHtml(cls, icon, name, where, list) {
+  function groupHtml(cls, icon, name, where, list, note) {
     if (!list.length) return '';
     var done = list.filter(function (t) { return t.done; }).length;
     var pct = Math.round(done / list.length * 100);
@@ -435,11 +451,39 @@
                             : (done + ' / ' + list.length + ' 완료');
     return '<div class="grp ' + cls + '">'
       + '<h3>' + icon + ' ' + where + '<span class="n">' + cheer + '</span></h3>'
-      + '<div class="pbar"><i style="width:' + pct + '%"></i></div>'
+      + '<div class="pbar"><i style="width:' + pct + '%"></i></div>' + (note || '')
       + list.map(taskHtml).join('') + '</div>';
   }
 
-  function renderTasks(tasks) {
+  // ── 칭찬스티커 통장 — 선생님이 승인한 것만 셉니다 ──
+  var PAGE = 30;   // 통장 한 쪽의 칸 수
+  function renderStickers(b) {
+    $('stickerCard').style.display = b ? '' : 'none';
+    if (!b) return;
+    var page = b.total ? Math.ceil(b.total / PAGE) : 1, on = b.total - (page - 1) * PAGE, slots = '';
+    for (var i = 0; i < PAGE; i++) slots += '<i' + (i < on ? ' class="on">⭐' : '>') + '</i>';
+    $('stickers').innerHTML = '<div class="bank"><b>' + b.total + '장</b><span>'
+      + (b.waiting ? '선생님 확인을 기다리는 스티커 ' + b.waiting + '장' : page + '번째 쪽') + '</span></div>'
+      + '<div class="slots">' + slots + '</div>'
+      + '<div class="rules">📖 숙제 다 하기 · 💻 클래스카드 다 하기 · ✏️ 단어시험 2개 이하로 틀리기<br>하나마다 스티커 1장이에요. 선생님이 확인하면 붙어요.</div>';
+  }
+  function stickerLine(st) {
+    var t = { approved: '⭐ 스티커를 받았어요!', ready: '⏳ 선생님이 확인하면 스티커가 붙어요', doing: '다 하면 스티커 1장!' }[st && st.state];
+    return t ? '<div class="stk">' + t + '</div>' : '';
+  }
+  // 초등 숙제 반: 날짜마다 「숙제」와 「클래스카드」를 나눠 보여 줍니다 (스티커가 따로 붙으니까요)
+  function homeByDay(list, book) {
+    var days = list.map(function (t) { return t.date; }).filter(function (d, i, a) { return a.indexOf(d) === i; }).sort().reverse();
+    return days.map(function (d) {
+      var of = function (g) { return list.filter(function (t) { return t.date === d && t.group === g; }); };
+      var st = book.days[d] || {};
+      return '<div class="day">🏠 ' + Number(d.slice(5, 7)) + '/' + Number(d.slice(8)) + ' 집에서 할 것</div>'
+        + groupHtml('home', '📖', '숙제', '숙제', of('homework'), stickerLine(st.homework))
+        + groupHtml('home', '💻', '클래스카드', '클래스카드', of('classcard'), stickerLine(st.classcard));
+    }).join('');
+  }
+
+  function renderTasks(tasks, book) {
     var box = $('tasks');
     if (!tasks.length) {
       box.innerHTML = '<div class="empty">오늘 낸 과제가 없어요 🎉</div>';
@@ -448,7 +492,7 @@
     // 집 / 학원 두 묶음으로. **집을 위에** — 아이가 집에서 여니까요.
     var home = tasks.filter(function (t) { return t.kind === '집'; });
     var acad = tasks.filter(function (t) { return t.kind !== '집'; });
-    box.innerHTML = groupHtml('home', '🏠', '집', '집에서 할 것', home)
+    box.innerHTML = (book ? homeByDay(home, book) : groupHtml('home', '🏠', '집', '집에서 할 것', home))
                   + groupHtml('acad', '🏫', '학원', '학원에서 할 것', acad);
   }
 

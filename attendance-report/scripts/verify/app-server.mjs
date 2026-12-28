@@ -47,6 +47,8 @@ const handlers = {
   "/api/student": (await import(path.join(APP, "api/student.js"))).default,
   "/api/cron": (await import(path.join(APP, "api/cron.js"))).default,
   "/api/config": (await import(path.join(APP, "api/config.js"))).default,
+  "/api/stickers": (await import(path.join(APP, "api/stickers.js"))).default,
+  "/api/homework-sync": (await import(path.join(APP, "api/homework-sync.js"))).default,
   "/api/import-notion": (await import(path.join(APP, "api/import-notion.js"))).default,
 };
 

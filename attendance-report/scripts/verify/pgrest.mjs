@@ -86,7 +86,7 @@ export async function handle(method, table, search, body, prefer) {
       if (prefer.includes("merge-duplicates") && conflict) {
         const cc = conflict.split(",").map((c) => `"${c.trim()}"`).join(",");
         const upd = keys.filter((k) => !conflict.split(",").includes(k)).map((k) => `"${k}"=excluded."${k}"`);
-        q += ` on conflict (${cc}) do update set ${upd.join(",")}`;
+        q += ` on conflict (${cc}) do update set ${(upd.length ? upd : keys.map((k) => `"${k}"=excluded."${k}"`)).join(",")}`;   // 겹침 칸뿐인 표도 진짜 PostgREST 처럼 받습니다
       }
       q += " returning *";
       out.push((await pool.query(q, v)).rows[0]);

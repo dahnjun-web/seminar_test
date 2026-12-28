@@ -9,6 +9,8 @@
 
 drop table if exists exam_submissions cascade;
 drop table if exists exams cascade;
+drop table if exists stickers cascade;
+drop table if exists homework_imports cascade;
 drop table if exists tasks cascade;
 drop table if exists monthly_reports cascade;
 drop table if exists monthly_comments cascade;
@@ -32,6 +34,8 @@ create table students (
   schedule      jsonb not null default '{}',
   -- 현재 교재(문법/리딩/단어 교재 Relation) {"문법":"...", "리딩":"...", "단어":"..."}
   books         jsonb not null default '{}',
+  homework_class text,                         -- 초등 숙제 반 (Dream / Bridge) — 스티커 통장을 쓰는 학생만
+  sticker_start int not null default 0,        -- 종이 통장에 이미 모은 스티커 장수
   created_at    timestamptz not null default now()
 );
 
@@ -118,8 +122,27 @@ create table tasks (
   --   true  = 진도가 그 유닛에 닿아서 생긴 것 → 진도가 바뀌면 지우고 다시 만듭니다
   --   false = 선생님이 손으로 낸 것 → 절대 자동으로 지우지 않습니다
   auto       boolean not null default false,
+  source_key text,                           -- 클래스카드 쪽지에서 온 과제면 그 쪽지의 표시
   created_at timestamptz not null default now()
 );
+
+-- ── 초등반 숙제 쪽지 · 칭찬스티커 (stickers.html) ─────────
+create table if not exists homework_imports (
+  key        text primary key,
+  class_name text not null,
+  date       date not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists stickers (
+  id         uuid primary key default gen_random_uuid(),
+  student_id uuid not null references students(id) on delete cascade,
+  date       date not null,
+  kind       text not null check (kind in ('homework','classcard','vocab')),
+  created_at timestamptz not null default now(),
+  unique (student_id, date, kind)
+);
+alter table homework_imports enable row level security;
+alter table stickers         enable row level security;
 
 -- ── 시험 (선생님이 만든다 · exams.html) ───────────────────
 create table if not exists exams (
