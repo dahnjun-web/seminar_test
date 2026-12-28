@@ -22,6 +22,7 @@ import { gradeWritten, MAX_IMAGE_BYTES } from "../lib/scan.js";
 import { claudeConfigured } from "../lib/claude.js";
 import { kstNow } from "../lib/time.js";
 import { normUnit } from "../lib/progress.js";
+import { CLASSES, KINDS, dayStatus, taskGroup } from "../lib/homework.js";
 
 const RECENT_DAYS = 14; // 학생앱에 보여줄 최근 리포트 기간
 
@@ -29,6 +30,21 @@ function unitLabel(u) {
   const n = normUnit(u);
   if (!n) return "";
   return [n.code, n.title].filter(Boolean).join(" ");
+}
+
+// 칭찬스티커 통장 (초등 숙제 반 학생만). 표가 아직 없는 DB 에서도 홈은 그대로 열립니다.
+async function passbook(stu, tasks, records) {
+  if (!CLASSES.includes(stu.homework_class)) return null;
+  let mine;
+  try { mine = await select("stickers", `student_id=eq.${stu.id}&order=date.desc`); } catch { return null; }
+  const days = [...new Set([...tasks, ...records].map((x) => x.date))];
+  const on = (d) => dayStatus(tasks.filter((t) => t.date === d), records.find((r) => r.date === d), mine.filter((x) => x.date === d).map((x) => x.kind));
+  const waiting = days.reduce((n, d) => { const st = on(d); return n + KINDS.filter((k) => st[k].state === "ready").length; }, 0);
+  return {
+    total: (stu.sticker_start || 0) + mine.length, waiting,
+    recent: mine.slice(0, 6).map((x) => ({ date: x.date, kind: x.kind })),
+    days: Object.fromEntries(days.map((d) => [d, on(d)])),
+  };
 }
 
 // code + pin 으로 학생 1명 확인. 못 찾으면 null.
@@ -87,7 +103,7 @@ export default async function handler(req, res) {
 
       const [tasks, today, recent, reports] = await Promise.all([
         // 오늘 과제 + 아직 안 한 지난 과제(밀린 것)
-        select("tasks", `student_id=eq.${stu.id}&date=lte.${date}&date=gte.${fromDate}&order=date.asc,kind.asc`),
+        select("tasks", `student_id=eq.${stu.id}&date=lte.${date}&date=gte.${fromDate}&order=date.asc,kind.asc,created_at.asc`),
         select("daily_records", `student_id=eq.${stu.id}&date=eq.${date}`),
         select("daily_records", `student_id=eq.${stu.id}&date=lte.${date}&order=date.desc&limit=10`),
         select("monthly_reports", `student_id=eq.${stu.id}&order=month.desc&limit=6&select=month,share_token,created_at`),
@@ -101,13 +117,21 @@ export default async function handler(req, res) {
         unit: unitLabel(u),
       }));
 
+      const book = await passbook(stu, tasks, recent.filter((r) => r.date >= fromDate));
+      // 매일 숙제가 나오는 반: 끝낸 지난 숙제는 접고, 「밀린 과제」는 새 숙제가 나온 뒤부터 붙입니다.
+      const lastDay = tasks.reduce((m, t) => (t.date > m ? t.date : m), "");
+      const doneToday = (t) => t.done_at && new Date(Date.parse(t.done_at) + 9 * 3600e3).toISOString().slice(0, 10) === now.date;
+      const shown = book ? tasks.filter((t) => !t.done || t.date === lastDay || doneToday(t)) : tasks;
+
       return res.status(200).json({
         me,
         date,
-        tasks: tasks.map((t) => ({
+        stickers: book,
+        tasks: shown.map((t) => ({
+          group: taskGroup(t.title),
           id: t.id, date: t.date, kind: t.kind, subject: t.subject,
           title: t.title, done: t.done,
-          overdue: t.date < date && !t.done, // 지난 과제인데 아직 안 한 것
+          overdue: t.date < (book ? lastDay : date) && !t.done, // 지난 과제인데 아직 안 한 것
         })),
         progress,
         // 학생이 보는 리포트에는 '지적사항(note)'을 넣지 않는다 — 내부 기록이다.

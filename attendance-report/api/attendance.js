@@ -35,6 +35,7 @@ import { sendAlimtalk, TPL } from "../lib/solapi.js";
 import { tocByBook, advanceProgress, normUnit, linkStatus, tasksForProgress, lastAttendedProgress } from "../lib/progress.js";
 import { isFail, retestQueueValue, needsRetest, retestHint, RETEST_PASS } from "../lib/retest.js";
 import { byRoster } from "../lib/roster.js";
+import { classGroups } from "../lib/homework.js";
 
 const GRACE = 10;       // 지각 유예(분)
 const LEAVE_SOON = 15;  // "곧 하원" 판단(예상 하원시간 15분 전부터)
@@ -283,7 +284,10 @@ export default async function handler(req, res) {
         하원완료: count("하원"),
       };
       const empty = list.length ? null : await 왜비었나(weekday);
-      return res.status(200).json({ date, weekday, students: list, stats, empty });
+      // groups: 선생님앱이 반별 · 수업 시각순으로 그릴 때 씁니다 (students 의 순서는 다른 화면이 쓰므로 그대로 둡니다)
+      const shown = new Set(list.map((x) => x.student_id));
+      const groups = classGroups(students.filter((s) => shown.has(s.id)), date);
+      return res.status(200).json({ date, weekday, students: list, groups, stats, empty });
     }
 
     // ── 데일리 리포트 작성용: 그날 학생별 행 + 직전 진도 ──────────
@@ -932,6 +936,7 @@ export default async function handler(req, res) {
       return res.status(200).json({
         date, from: ranged ? f : null, to: ranged ? t2 : null, summary,
         students: students.map((s) => ({ id: s.id, name: s.name, grade: s.grade, books: s.books || {} })),
+        groups: classGroups(students, f),
         tasks: tasks.map((t) => ({
           id: t.id, student_id: t.student_id, name: nameBy[t.student_id] || "",
           date: t.date, kind: t.kind, subject: t.subject, title: t.title,

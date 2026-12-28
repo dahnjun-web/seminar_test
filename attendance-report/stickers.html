@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>칭찬스티커</title>
+  <!-- 선생님이 컴퓨터로 켜 두고 보는 화면. 20초마다 새로 읽습니다. 서버는 api/stickers.js, 규칙은 lib/homework.js -->
+  <style>
+    :root { --green: #1f7a70; --gold: #c47a12; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; background: #f5f6fa; color: #333; font-size: 15px; }
+    .header { background: var(--green); color: #fff; padding: 16px 20px; }
+    .wrap { max-width: 1120px; margin: 0 auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .header h1 { font-size: 19px; margin-right: auto; }
+    .header a { color: #fff; text-decoration: none; background: rgba(255,255,255,.2); border-radius: 8px; padding: 6px 12px; }
+    .content { max-width: 1120px; margin: 0 auto; padding: 18px 16px 60px; }
+    .card { background: #fff; border-radius: 14px; padding: 18px; margin-bottom: 16px; box-shadow: 0 2px 10px rgba(0,0,0,.05); overflow-x: auto; }
+    .top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; } .top h2 { font-size: 17px; margin-right: auto; }
+    button, input, select { font: inherit; } input, select { padding: 7px 9px; border: 1.5px solid #ddd; border-radius: 8px; background: #fff; }
+    button { cursor: pointer; border-radius: 9px; padding: 8px 14px; border: 1.5px solid var(--green); background: #fff; color: var(--green); font-weight: 600; }
+    button.main { background: var(--green); color: #fff; } button.sm { padding: 5px 10px; font-size: 13.5px; } button:disabled { opacity: .5; cursor: default; }
+    button.on { background: var(--green); color: #fff; }
+    .p { display: grid; grid-template-columns: 150px 150px 1fr auto; gap: 12px; align-items: center; padding: 11px 4px; border-top: 1px solid #f0f0f0; }
+    .p small { color: #777; line-height: 1.5; overflow-wrap: anywhere; } .p .act { display: flex; gap: 6px; }
+    table { width: 100%; border-collapse: collapse; } th, td { padding: 10px 8px; border-top: 1px solid #f0f0f0; text-align: left; white-space: nowrap; } th { font-size: 13px; color: #777; font-weight: 600; border: none; }
+    td.sum { font-weight: 700; color: var(--gold); font-size: 17px; }
+    .st { display: inline-block; margin-right: 8px; color: #888; } .st.approved { color: var(--gold); font-weight: 700; } .st.ready { color: var(--green); font-weight: 700; } .st.miss { color: #b4472e; }
+    .chead { background: #eef4f3; color: #2c574f; font-weight: 700; border-radius: 8px; padding: 8px 12px; margin: 14px 0 4px; } .chead:first-child { margin-top: 0; } .chead span { font-weight: 500; margin-left: 8px; }
+    .p.more { border-top: none; padding-top: 0; } .early { font-size: 12.5px; color: #777; margin-left: 5px; } td .chead { margin: 6px 0 0; }
+    
+    .empty { color: #888; padding: 14px 4px; } .msg { min-height: 20px; color: #777; font-size: 13.5px; } .msg.bad { color: #b4472e; }
+    summary { cursor: pointer; font-weight: 700; font-size: 16px; } .hint { color: #777; font-size: 13.5px; margin: 8px 0 12px; line-height: 1.6; }
+    #login { max-width: 380px; margin: 60px auto; text-align: center; } #login input { width: 100%; margin: 14px 0 10px; } #login button { width: 100%; }
+    @media (max-width: 700px) { .p { grid-template-columns: 1fr 1fr; } .p small { grid-column: 1/-1; order: 3; } .p .act { grid-column: 1/-1; order: 4; } }
+  </style>
+  <script src="/config.js"></script>
+</head>
+<body>
+  <div class="header"><div class="wrap"><h1>⭐ 칭찬스티커</h1><a href="/teacher.html">선생님앱</a><a href="/">🏠 홈</a></div></div>
+
+  <div class="card" id="login" hidden>
+    <h2>선생님 열쇠</h2>
+    <p class="hint">「문자 보내기」 화면에서 쓰는 열쇠와 같아요.</p>
+    <form id="keyForm"><input type="password" id="key" aria-label="선생님 열쇠" autocomplete="current-password"><button class="main">들어가기</button></form>
+    <p class="msg bad" id="keyMsg" role="alert"></p>
+  </div>
+
+  <div class="content" id="main" hidden>
+    <div class="top">
+      <span id="tabs" class="act"></span>
+      <button id="sync">클래스카드 지금 불러오기</button>
+      <span class="msg" id="msg" role="status" style="margin-right:auto"></span>
+    </div>
+    <div class="card">
+      <div class="top"><h2>승인 기다리는 스티커 <span id="pn"></span></h2><button class="main" id="all">보이는 것 모두 승인</button></div>
+      <div id="pending"></div>
+    </div>
+    <div class="card">
+      <div class="top"><h2>날짜별 현황</h2><input type="date" id="date" aria-label="날짜"></div>
+      <div id="table"></div>
+    </div>
+    <details class="card"><summary>반 · 종이 통장 장수 넣기</summary>
+      <p class="hint">반은 구글 시트에서 자동으로 맞춥니다. 빠진 학생만 여기서 넣으세요. 「이미 모은 장수」에는 종이 통장에 있던 스티커 수를 한 번만 넣으면 됩니다.</p>
+      <div id="setup"></div>
+      <div class="top" style="margin-top:14px"><select id="addWho" aria-label="추가할 학생"></select><select id="addCls" aria-label="반"></select><button id="add">학생 넣기</button></div>
+    </details>
+  </div>
+
+<script>
+  var $ = function (id) { return document.getElementById(id); }, D = null, cls = '', busy = false;
+  var KIND = { homework: '📖 숙제', classcard: '💻 클래스카드', vocab: '✏️ 단어시험' };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); };
+  var md = function (d) { return Number(d.slice(5, 7)) + '/' + Number(d.slice(8)) + ' (' + '일월화수목금토'[new Date(d + 'T00:00:00Z').getUTCDay()] + ')'; };
+  var say = function (t, bad) { $('msg').textContent = t || ''; $('msg').className = 'msg' + (bad ? ' bad' : ''); };
+
+  async function api(action, body) {
+    var r = await fetch('/api/stickers', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-sms-key': localStorage.getItem('sms_key') || '' }, body: JSON.stringify(Object.assign({ action: action }, body)) });
+    var d = await r.json().catch(function () { return {}; });
+    if (r.status === 401) { showLogin(localStorage.getItem('sms_key') ? d.error : ''); throw new Error(d.error); }
+    if (!r.ok) throw new Error(d.error || '오류가 났어요.');
+    return d;
+  }
+  function showLogin(t) { $('login').hidden = false; $('main').hidden = true; $('keyMsg').textContent = t || ''; }
+
+  async function load() {
+    var d = await api('board', { date: $('date').value });
+    D = d; $('login').hidden = true; $('main').hidden = false;
+    if (!$('date').value) $('date').value = d.date;
+    draw();
+  }
+  var mine = function (x) { return !cls || x.homework_class === cls; };
+  var data = function (x) { return ' data-s="' + esc(x.student_id) + '" data-d="' + esc(x.date) + '" data-k="' + x.kind + '"'; };
+
+  function draw() {
+    var names = D.classes.map(function (c) { return c.name; });
+    var head = function (c, tail) { return '<div class="chead">' + c.name + (c.time ? ' · ' + c.time + ' 수업' : '') + '<span>' + tail + '</span></div>'; };
+    var early = function (r, c) { return r.time && r.time !== c.time ? '<span class="early">' + esc(r.time) + '</span>' : ''; };
+    var shown = D.classes.filter(function (c) { return !cls || c.name === cls; });
+    $('tabs').innerHTML = [''].concat(names).map(function (c) { return '<button class="sm' + (c === cls ? ' on' : '') + '" data-cls="' + c + '">' + (c || '전체') + '</button> '; }).join('');
+    $('sync').hidden = !D.canSync;
+    var p = D.pending.filter(mine);
+    $('pn').textContent = p.length + '장'; $('all').disabled = !p.length;
+    $('pending').innerHTML = shown.map(function (c) {
+      var list = p.filter(function (x) { return x.homework_class === c.name; }), prev = '';
+      if (!list.length) return '';
+      return head(c, list.length + '장') + list.map(function (x) {
+        var first = x.student_id !== prev; prev = x.student_id;
+        return '<div class="p' + (first ? '' : ' more') + '"><div>' + (first ? '<b>' + esc(x.name) + '</b>' : '') + '</div><div>' + KIND[x.kind] + '<br><small>' + md(x.date) + '</small></div><small>'
+          + esc(x.kind === 'vocab' ? '점수 ' + x.score : x.titles.join(' / ')) + '</small><div class="act"><button class="main sm" data-act="approve"' + data(x) + '>승인</button>'
+          + (x.kind === 'vocab' ? '' : '<button class="sm" data-act="redo"' + data(x) + '>다시 하기</button>') + '</div></div>';
+      }).join('');
+    }).join('') || '<div class="empty">기다리는 스티커가 없어요. 학생이 숙제를 다 체크하면 여기에 올라옵니다.</div>';
+
+    var rows = D.rows.filter(mine);
+    var cell = function (r, k) {
+      var s = r.day[k], x = { student_id: r.student_id, date: D.date, kind: k };
+      if (s.state === 'approved') return '<span class="st approved">⭐ 붙음</span><button class="sm" data-act="cancel"' + data(x) + '>떼기</button>';
+      var t = k === 'vocab' ? (s.score ? s.score + (s.wrong === null ? '' : ' · ' + s.wrong + '개 틀림') : '점수 없음') : s.total ? s.done + '/' + s.total + ' 했음' : '숙제 없음';
+      return '<span class="st ' + s.state + '">' + esc(t) + '</span><button class="sm" data-act="approve"' + data(x) + '>붙이기</button>';
+    };
+    $('table').innerHTML = rows.length ? '<table><tr><th>학생</th><th>' + Object.values(KIND).join('</th><th>') + '</th><th>모은 스티커</th></tr>' + shown.map(function (c) {
+      var list = rows.filter(function (r) { return r.homework_class === c.name; });
+      return !list.length ? '' : '<tr><td colspan="5" style="border:none;padding:0">' + head(c, list.length + '명') + '</td></tr>' + list.map(function (r) {
+      return '<tr><td><b>' + esc(r.name) + '</b>' + early(r, c) + '</td>' + Object.keys(KIND).map(function (k) { return '<td>' + cell(r, k) + '</td>'; }).join('') + '<td class="sum">' + r.total + '장</td></tr>';
+      }).join('');
+    }).join('') + '</table>' : '<div class="empty">이 반에 학생이 없어요. 아래 「반 · 종이 통장 장수 넣기」에서 넣을 수 있어요.</div>';
+
+    if (!$('setup').contains(document.activeElement)) $('setup').innerHTML = '<table><tr><th>학생</th><th>반</th><th>이미 모은 장수</th><th></th></tr>' + D.rows.map(function (r) {
+      return '<tr data-row="' + esc(r.student_id) + '"><td>' + esc(r.name) + '</td><td><select aria-label="' + esc(r.name) + ' 반">' + names.map(function (c) { return '<option' + (c === r.homework_class ? ' selected' : '') + '>' + c + '</option>'; }).join('')
+        + '<option value="">빼기</option></select></td><td><input type="number" min="0" style="width:90px" aria-label="' + esc(r.name) + ' 이미 모은 장수" value="' + r.sticker_start + '"></td><td><button class="sm" data-save>저장</button></td></tr>';
+    }).join('') + '</table>';
+    if (document.activeElement !== $('addWho')) {
+      $('addWho').innerHTML = D.others.map(function (s) { return '<option value="' + esc(s.student_id) + '">' + esc(s.name) + (s.grade ? ' · ' + esc(s.grade) : '') + '</option>'; }).join('');
+      $('addCls').innerHTML = names.map(function (c) { return '<option>' + c + '</option>'; }).join('');
+    }
+  }
+
+  async function run(fn, ok) {
+    if (busy) return; busy = true;
+    try { await fn(); await load(); say(ok); } catch (e) { say(e.message, true); }
+    busy = false;
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.cls !== undefined) { cls = b.dataset.cls; return draw(); }
+    if (b.dataset.act) {
+      var x = { student_id: b.dataset.s, date: b.dataset.d, kind: b.dataset.k }, a = b.dataset.act;
+      if (a === 'cancel' && !confirm('붙인 스티커를 뗄까요?')) return;
+      return run(function () { return api(a, a === 'approve' ? { items: [x] } : x); }, { approve: '스티커를 붙였어요.', redo: '체크를 풀었어요. 학생앱에 다시 나옵니다.', cancel: '스티커를 뗐어요.' }[a]);
+    }
+    if (b.dataset.save !== undefined) {
+      var tr = b.closest('tr');
+      return run(function () { return api('set-student', { student_id: tr.dataset.row, homework_class: tr.querySelector('select').value, sticker_start: Number(tr.querySelector('input').value) }); }, '저장했어요.');
+    }
+  });
+  $('all').onclick = function () {
+    var p = D.pending.filter(mine);
+    if (confirm('스티커 ' + p.length + '장을 모두 승인할까요?')) run(function () { return api('approve', { items: p }); }, p.length + '장을 붙였어요.');
+  };
+  $('add').onclick = function () { if ($('addWho').value) run(function () { return api('set-student', { student_id: $('addWho').value, homework_class: $('addCls').value, sticker_start: 0 }); }, '넣었어요.'); };
+  $('sync').onclick = function () { run(function () { return api('sync-now'); }, '쪽지를 읽으러 갔어요. 3분쯤 뒤에 나타납니다.'); };
+  $('date').onchange = function () { run(async function () {}); };
+  $('keyForm').onsubmit = function (e) { e.preventDefault(); localStorage.setItem('sms_key', $('key').value.trim()); load().catch(function (err) { $('keyMsg').textContent = err.message; }); };
+  setInterval(function () { if (!busy && !document.hidden && !$('main').hidden) load().catch(function (e) { say(e.message, true); }); }, 20000);
+  if (localStorage.getItem('sms_key')) load().catch(function (e) { if ($('login').hidden) { $('main').hidden = false; say(e.message, true); } }); else showLogin();
+</script>
+</body>
+</html>

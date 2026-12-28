@@ -40,6 +40,9 @@
     .b미등원 { background: #fff8e1; color: #a1760a; } .b지각미등원 { background: #fdecea; color: #c0392b; }
     .b결석 { background: #fdecea; color: #c0392b; } .b곧하원 { background: #e3f2fd; color: #1565c0; }
 
+    tr.grp td { background: #f3faf9; font-size: 12px; color: #6b7c7a; padding: 8px 9px; } tr.grp b, .pickgrp b { color: #222; font-size: 13.5px; }
+    .pickgrp { width: 100%; font-size: 12px; color: #6b7c7a; margin-top: 6px; display: flex; align-items: center; gap: 8px; }
+    .pickgrp button { border: 1px solid #dfe5e4; background: #fff; border-radius: 7px; font-size: 11.5px; padding: 3px 9px; color: #555; cursor: pointer; }
     .pick { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
     .pick label { display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid #e5e5e5; border-radius: 9px; padding: 7px 11px; font-size: 13px; cursor: pointer; }
     .pick label.on { border-color: var(--green); background: #f3faf9; font-weight: 600; }
@@ -88,6 +91,7 @@
       <div class="links" style="margin-top:12px">
         <a id="toDaily" href="/daily.html">📝 데일리 리포트 작성 →</a>
         <a href="/board.html">🖥 전체 현황판 →</a>
+        <a href="/stickers.html">⭐ 칭찬스티커 승인 →</a>
       </div>
     </div>
 
@@ -164,6 +168,20 @@
     return d;
   }
 
+  // 반별 · 수업 시각순 (서버가 준 groups 순서 그대로). 예: 「Dream · 14:00 수업 · 2명」 「17:15 수업 · 중1 · 9명」
+  function groupTitle(g) {
+    var time = g.time ? g.time + ' 수업' : '시간표 없음';
+    return (g.name ? '<b>' + esc(g.name) + '</b> · ' + esc(time) : '<b>' + esc(time) + '</b>' + (g.grades.length ? ' · ' + esc(g.grades.join(', ')) : ''))
+      + ' · ' + g.students.length + '명';
+  }
+  // 묶음 순서대로 줄 세운다. idOf 로 학생 id 를 꺼낸다
+  function inGroupOrder(list, groups, idOf) {
+    var rank = {}, n = 0;
+    groups.forEach(function (g) { g.students.forEach(function (s) { rank[s.id] = n++; }); });
+    return list.map(function (x, i) { return [x, i]; }).sort(function (a, b) { return rank[idOf(a[0])] - rank[idOf(b[0])] || a[1] - b[1]; })
+      .map(function (p) { return p[0]; });
+  }
+
   function onTeacher() { localStorage.setItem(KEY, teacher()); load(); }
 
   async function init() {
@@ -184,10 +202,11 @@
       var b = await get('action=board&' + q());
       state.board = b.students;
       renderStats(b.stats);
-      renderBoard(b.students);
+      renderBoard(b.students, b.groups);
       var t = await get('action=tasks&' + q());
-      state.students = t.students;
-      state.tasks = t.tasks;
+      state.groups = t.groups;
+      state.students = inGroupOrder(t.students, t.groups, function (s) { return s.id; });
+      state.tasks = inGroupOrder(t.tasks, t.groups, function (x) { return x.student_id; });
       renderPick();
       renderTasks();
       fillHistoryStudents();
@@ -202,10 +221,13 @@
     }).join('');
   }
 
-  function renderBoard(list) {
+  function renderBoard(list, groups) {
     if (!list.length) { $('board').innerHTML = '<div class="empty">오늘 수업 예정인 담당 학생이 없어요.</div>'; return; }
+    var by = {}; list.forEach(function (x) { by[x.student_id] = x; });
     $('board').innerHTML = '<table><tr><th>학생</th><th>예정</th><th>등원</th><th>상태</th><th>진도</th></tr>'
-      + list.map(function (x) {
+      + groups.map(function (g) {
+        return '<tr class="grp"><td colspan="5">' + groupTitle(g) + '</td></tr>' + g.students.map(function (s) {
+          var x = by[s.id];
           var pr = Object.entries((x.record && x.record.progress) || {})
             .map(function (e) { var u = e[1] || {}; return e[0] + ' ' + (u.code || u); }).join(' · ');
           // 학생 이름 → 📋 학생 카드 (지난 진도 쭉). 담당 선생님을 같이 넘겨 담당 학생만 고르게.
@@ -217,14 +239,27 @@
             + '<td>' + esc((x.record && x.record.check_in) || '-') + '</td>'
             + '<td><span class="badge b' + esc(x.status.replace(/\s/g, '')) + '">' + esc(x.status) + '</span></td>'
             + '<td style="color:#777;font-size:12px">' + esc(pr || '-') + '</td></tr>';
-        }).join('') + '</table>';
+        }).join('');
+      }).join('') + '</table>';
   }
 
   function renderPick() {
-    $('pick').innerHTML = state.students.length ? state.students.map(function (s) {
+    var by = {}; state.students.forEach(function (s) { by[s.id] = s; });
+    $('pick').innerHTML = state.students.length ? state.groups.map(function (g, i) {
+      return '<div class="pickgrp"><span>' + groupTitle(g) + '</span><button onclick="pickGroup(' + i + ')">이 반 선택</button></div>' + g.students.map(function (t) {
+      var s = by[t.id];
       return '<label><input type="checkbox" value="' + s.id + '" onchange="this.parentNode.classList.toggle(\'on\',this.checked)">'
         + esc(s.name) + '</label>';
+      }).join('');
     }).join('') : '<div class="empty">담당 학생이 없어요.</div>';
+  }
+
+  // 한 묶음만 켠다. 이미 다 켜져 있으면 끈다
+  function pickGroup(i) {
+    var ids = state.groups[i].students.map(function (s) { return s.id; });
+    var boxes = [...document.querySelectorAll('#pick input')].filter(function (c) { return ids.indexOf(c.value) >= 0; });
+    var on = !boxes.every(function (c) { return c.checked; });
+    boxes.forEach(function (c) { c.checked = on; c.parentNode.classList.toggle('on', on); });
   }
 
   function pickAll(on) {

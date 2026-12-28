@@ -76,6 +76,9 @@ echo "── 3-1-D. 유닛 과제 자동 배정 ──"
 #  특히 「선생님이 손으로 낸 과제는 안 지워진다」가 깨지면 수업이 틀어집니다.
 node auto-task-check.mjs > /tmp/auto.out 2>&1; T=$?; tail -3 /tmp/auto.out
 
+echo "── 3-1-F. 숙제 쪽지 · 칭찬스티커 ──"
+TESTDB=tapp node sticker-check.mjs > /tmp/sticker.out 2>&1; K=$?; tail -2 /tmp/sticker.out
+
 echo "── 3-1-C. 나머지 동작 (하원·교재삭제·평가서 다시열기) ──"
 node rest-actions-check.mjs > /tmp/rest.out 2>&1; X=$?; tail -3 /tmp/rest.out
 
@@ -167,6 +170,7 @@ FAILED=""
 [ $OD -ne 0 ] && FAILED="$FAILED 쓰던DB"
 [ $FD -ne 0 ] && FAILED="$FAILED 하루전체"
 [ $EW -ne 0 ] && FAILED="$FAILED 빈화면이유"
+[ $K -ne 0 ] && FAILED="$FAILED 스티커"
 if [ -z "$FAILED" ]; then
   echo "
 ✅ 전면 검수 통과"

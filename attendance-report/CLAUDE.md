@@ -32,6 +32,13 @@
   문자 글은 `api/leveltest.js` 의 `testText()`·`resultText()` 두 곳. **글은 서버가 만듭니다** — 브라우저가 준 글·번호를 그대로 보내게 바꾸지 말 것.
   학부모·학생에게는 **「응시는 한 번만」** 이라고 안내합니다. 다만 사고가 났을 때 다시 연락받지 않도록 같은 링크로 한 번은 더 볼 수 있게 열어 두었습니다 (끝 화면의 작은 「처음부터 다시 보기」 · 횟수는 레벨테스트 앱 `lib/core.js` 의 `MAX_TRIES`). 결과지는 나중에 본 시험 기준.
   점검: `node scripts/verify/leveltest-unit.mjs`
+- **초등반 숙제 · 칭찬스티커** `stickers.html`+`api/stickers.js` — Dream·Bridge 반. 규칙은 **`lib/homework.js` 한 곳.** (2026-12-29)
+  클래스카드 쪽지를 `classcard-auto` 저장소의 `homework_sync.py` 가 읽어 `api/homework-sync.js` 로 보내면, 번호별로 나눠 학생앱 「집에서 할 것」에 넣습니다.
+  스티커는 하루에 숙제 · 클래스카드 · 단어시험(2개 이하 틀림, `daily_records.voca_score` 를 「18/20」처럼 적어야 셈) 각 1장. **선생님이 승인해야** 붙습니다 — 자동 승인으로 바꾸지 말 것.
+  반은 `students.homework_class`, 종이 통장 장수는 `students.sticker_start`, 표는 `stickers`·`homework_imports` (`sql/migrate_stickers.sql`).
+  환경변수: `SMS_KEY`(승인 화면 열쇠, 문자 보내기와 같음) · `GH_DISPATCH_TOKEN`(선택, 「지금 불러오기」 버튼). 쪽지 받는 창구는 비밀값 없이 GitHub 증명서로 확인합니다(`lib/key.js`).
+  선생님앱(`teacher.html`)의 학생 목록은 반별 · 수업 시각순입니다. 묶는 규칙은 `lib/homework.js` 의 `classGroups()`.
+  점검: `TESTDB=tapp node scripts/verify/sticker-check.mjs`
 
 ## 건드리면 안 되는 것 (★)
 - **service_role 키를 브라우저(public/)로 내보내지 말 것.** DB 접근은 `api/*.js`(서버)에서만.
